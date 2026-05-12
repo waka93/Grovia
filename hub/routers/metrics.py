@@ -1,0 +1,50 @@
+import json
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from hub.db.database import get_db
+from hub.models.models import MetricConfig
+from hub.schemas.metric import MetricConfigCreate, MetricConfigResponse
+
+router = APIRouter(prefix="/api/metrics", tags=["metrics"])
+
+
+def _to_response(m: MetricConfig) -> MetricConfigResponse:
+    return MetricConfigResponse(
+        id=m.id,
+        label=m.label,
+        unit=m.unit,
+        condition_codes=json.loads(m.condition_codes),
+        sensor_type=m.sensor_type,
+    )
+
+
+@router.get("", response_model=list[MetricConfigResponse])
+def list_metrics(db: Session = Depends(get_db)):
+    return [_to_response(m) for m in db.query(MetricConfig).all()]
+
+
+@router.post("", response_model=MetricConfigResponse, status_code=201)
+def create_metric(body: MetricConfigCreate, db: Session = Depends(get_db)):
+    if db.get(MetricConfig, body.id):
+        raise HTTPException(status_code=409, detail="Metric config already exists")
+    metric = MetricConfig(
+        id=body.id,
+        label=body.label,
+        unit=body.unit,
+        condition_codes=json.dumps(body.condition_codes),
+        sensor_type=body.sensor_type,
+    )
+    db.add(metric)
+    db.commit()
+    return _to_response(metric)
+
+
+@router.delete("/{metric_id}", status_code=204)
+def delete_metric(metric_id: str, db: Session = Depends(get_db)):
+    metric = db.get(MetricConfig, metric_id)
+    if not metric:
+        raise HTTPException(status_code=404, detail="Metric not found")
+    db.delete(metric)
+    db.commit()

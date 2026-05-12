@@ -1,0 +1,51 @@
+import json
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from hub.db.database import get_db
+from hub.models.models import Plant, SensorNode
+
+router = APIRouter(prefix="/api/nodes", tags=["nodes"])
+
+
+class PairBody(BaseModel):
+    plant_id: str
+
+
+class IntervalBody(BaseModel):
+    seconds: int
+
+
+@router.get("", response_model=list[dict])
+def list_nodes(db: Session = Depends(get_db)):
+    nodes = db.query(SensorNode).all()
+    return [
+        {
+            "id": n.id,
+            "name": n.name,
+            "metrics": json.loads(n.metrics),
+            "actuators": json.loads(n.actuators),
+            "polling_interval_seconds": n.polling_interval_seconds,
+        }
+        for n in nodes
+    ]
+
+
+@router.post("/{node_id}/pair", status_code=204)
+def pair_node(node_id: str, body: PairBody, db: Session = Depends(get_db)):
+    plant = db.get(Plant, body.plant_id)
+    if not plant:
+        raise HTTPException(status_code=404, detail="Plant not found")
+    plant.node_id = node_id
+    db.commit()
+
+
+@router.put("/{node_id}/interval", status_code=204)
+def set_interval(node_id: str, body: IntervalBody, db: Session = Depends(get_db)):
+    node = db.get(SensorNode, node_id)
+    if not node:
+        raise HTTPException(status_code=404, detail="Node not found")
+    node.polling_interval_seconds = body.seconds
+    db.commit()
