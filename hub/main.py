@@ -100,10 +100,10 @@ async def lifespan(app: FastAPI):
         except Exception:
             logger.exception("Error dispatching MQTT message on topic %s", topic)
 
-    # B1: subscribe to both metrics and announce topics
+    # B1: set on_message BEFORE subscribe to avoid race with retained announce messages
+    client.on_message = _on_message
     client.subscribe("grovia/nodes/+/metrics/+")
     client.subscribe("grovia/nodes/+/announce")
-    client.on_message = _on_message
 
     # --- IrrigationMonitor (B1, B7: uses session_factory) ---
     monitor = IrrigationMonitor(client, session_factory=SessionLocal)
@@ -113,7 +113,7 @@ async def lifespan(app: FastAPI):
     # --- mDNS advertiser (B1: run synchronous Zeroconf I/O in executor) ---
     # M13: pass db_factory so advertiser can load/create a stable hub UUID
     advertiser = MdnsAdvertiser(port=8080, db_factory=SessionLocal)
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
     await loop.run_in_executor(None, advertiser.start)
 
     # --- 30-day pruner (M2, M15: inject SessionLocal) ---
@@ -137,7 +137,7 @@ async def lifespan(app: FastAPI):
 
     # Stop mDNS advertisement
     try:
-        await loop.run_in_executor(None, advertiser.stop)
+        await asyncio.get_running_loop().run_in_executor(None, advertiser.stop)
     except Exception:
         logger.exception("Error stopping mDNS advertiser")
 

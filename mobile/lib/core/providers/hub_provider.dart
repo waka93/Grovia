@@ -5,9 +5,15 @@ import 'metric_provider.dart';
 import 'plant_provider.dart';
 import 'reading_provider.dart';
 
-/// B13: FutureProvider that discovers the hub URL via mDNS once per app session.
+/// B13: FutureProvider that discovers the hub once per app session via mDNS.
+final hubInfoProvider = FutureProvider<HubInfo>((ref) async {
+  return HubDiscoveryService().discoverHub();
+});
+
+/// B13: Convenience provider for the REST base URL (derived from hubInfoProvider).
 final hubBaseUrlProvider = FutureProvider<String>((ref) async {
-  return HubDiscoveryService().discoverHubUrl();
+  final info = await ref.watch(hubInfoProvider.future);
+  return info.baseUrl;
 });
 
 /// B13: Derives a [HubApiClient] from the discovered base URL.
@@ -22,6 +28,8 @@ final hubApiClientProvider = FutureProvider<HubApiClient>((ref) async {
 /// Watches `grovia/hub/events/+` and:
 /// - `plant_removed` → invalidate [plantListProvider]
 /// - `metric_removed` → invalidate [plantMetricsProvider] (all family entries)
+///
+/// Must be `ref.watch`-ed by at least one widget to activate (HomeScreen does this).
 final hubEventListenerProvider = Provider<void>((ref) {
   ref.listen(mqttServiceProvider, (previous, next) {
     next.whenData((mqttService) {
@@ -30,7 +38,6 @@ final hubEventListenerProvider = Provider<void>((ref) {
         if (eventType == 'plant_removed') {
           ref.invalidate(plantListProvider);
         } else if (eventType == 'metric_removed') {
-          // plantMetricsProvider is a family provider — invalidate all entries
           ref.invalidate(plantMetricsProvider);
         }
       });

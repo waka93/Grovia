@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import threading
 from datetime import datetime, timedelta, timezone
 from typing import Callable
 
@@ -37,6 +38,7 @@ class IrrigationMonitor:
             raise ValueError("Either session_factory or db_session must be provided")
         self.mqtt = mqtt_client
         self._last_triggered: dict[str, datetime] = {}
+        self._last_triggered_lock = threading.Lock()
         self._safety_tasks: dict[str, asyncio.Task] = {}
         self._stop = False
 
@@ -51,6 +53,8 @@ class IrrigationMonitor:
             cap = self._get_cap(db)
 
             for plant in db.query(Plant).all():
+                if not plant.node_id:
+                    continue
                 thresholds = json.loads(plant.thresholds)
                 if "soil_moisture" not in thresholds:
                     continue
@@ -75,7 +79,8 @@ class IrrigationMonitor:
                 if reading.value >= min_val:
                     continue
 
-                last = self._last_triggered.get(plant.node_id)
+                with self._last_triggered_lock:
+                    last = self._last_triggered.get(plant.node_id)
                 if last and (now - last).total_seconds() < _DEBOUNCE_SECONDS:
                     continue
 
@@ -83,7 +88,8 @@ class IrrigationMonitor:
                 topic = f"grovia/nodes/{node_id}/actuators/{_DEFAULT_ACTUATOR}/command"
                 payload = json.dumps({"action": "ON", "durationSeconds": cap})
                 self.mqtt.publish(topic, payload, qos=1)
-                self._last_triggered[node_id] = now
+                with self._last_triggered_lock:
+                    self._last_triggered[node_id] = now
 
                 # B5: cancel any pending safety-OFF task, schedule a new one
                 if node_id in self._safety_tasks:
@@ -111,6 +117,16 @@ class IrrigationMonitor:
                 logger.exception("IrrigationMonitor cycle failed: %s", e)
             await asyncio.sleep(30)
 
+    def mark_triggered(self, node_id: str) -> None:
+        """Thread-safe: record manual irrigation trigger for debounce tracking."""
+        with self._last_triggered_lock:
+            self._last_triggered[node_id] = datetime.now(timezone.utc)
+
+    def clear_triggered(self, node_id: str) -> None:
+        """Thread-safe: clear debounce entry so monitor can re-trigger."""
+        with self._last_triggered_lock:
+            self._last_triggered.pop(node_id, None)
+
     async def shutdown(self) -> None:
         """B2: Stop the run loop, cancel safety tasks, publish OFF to all recently triggered nodes."""
         self._stop = True
@@ -122,7 +138,9 @@ class IrrigationMonitor:
 
         # Publish OFF to all nodes with an active debounce window
         now = datetime.now(timezone.utc)
-        for node_id, last_time in list(self._last_triggered.items()):
+        with self._last_triggered_lock:
+            triggered_snapshot = list(self._last_triggered.items())
+        for node_id, last_time in triggered_snapshot:
             if (now - last_time).total_seconds() < _DEBOUNCE_SECONDS:
                 topic = f"grovia/nodes/{node_id}/actuators/{_DEFAULT_ACTUATOR}/command"
                 self.mqtt.publish(

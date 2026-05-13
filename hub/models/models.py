@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Column, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 
 from hub.db.database import Base
 
@@ -35,8 +35,8 @@ class MetricConfig(Base):
 class PlantMetric(Base):
     """B11: join table linking plants to their associated metric configs."""
     __tablename__ = "plant_metrics"
-    plant_id = Column(String, ForeignKey("plants.id"), primary_key=True)
-    metric_id = Column(String, ForeignKey("metric_configs.id"), primary_key=True)
+    plant_id = Column(String, ForeignKey("plants.id", ondelete="CASCADE"), primary_key=True)
+    metric_id = Column(String, ForeignKey("metric_configs.id", ondelete="CASCADE"), primary_key=True)
 
 
 class SensorNode(Base):
@@ -57,6 +57,11 @@ class SensorReading(Base):
     metric_id = Column(String, nullable=False)
     value = Column(Float, nullable=False)
     timestamp = Column(DateTime, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("node_id", "metric_id", "timestamp", name="uq_reading_dedup"),
+        Index("ix_sensor_readings_node_metric_ts", "node_id", "metric_id", "timestamp"),
+    )
 
 
 class AppSettings(Base):

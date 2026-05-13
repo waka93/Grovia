@@ -8,6 +8,29 @@ import uuid as _uuid_module
 from zeroconf import ServiceInfo, Zeroconf
 
 
+def _get_lan_ip() -> str:
+    """Return the first non-loopback IPv4 address for mDNS advertisement.
+
+    Falls back to gethostbyname if no suitable address is found.
+    """
+    try:
+        addresses = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
+        for _family, _type, _proto, _canonname, sockaddr in addresses:
+            ip = sockaddr[0]
+            if not ip.startswith("127."):
+                return ip
+    except OSError:
+        pass
+    try:
+        # Connect to a public address (no packet sent) to determine outbound interface
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            return s.getsockname()[0]
+    except OSError:
+        pass
+    return "127.0.0.1"
+
+
 def _get_or_create_hub_uuid(db_factory) -> str:
     """Return the hub UUID from app_settings, creating it on first run."""
     from hub.models.models import AppSettings as AppSettingsModel
@@ -44,10 +67,10 @@ class MdnsAdvertiser:
         self._info = ServiceInfo(
             "_planthub._tcp.local.",
             "Grovia Hub._planthub._tcp.local.",
-            addresses=[socket.inet_aton(socket.gethostbyname(socket.gethostname()))],
+            addresses=[socket.inet_aton(_get_lan_ip())],
             port=self.port,
-            # M13: include hub_uuid in TXT record so Flutter can detect hub changes
-            properties={"version": "1", "api": "/api", "hub_uuid": hub_uuid},
+            # M13: include hub_uuid + mqtt_port in TXT record so Flutter can use both
+            properties={"version": "1", "api": "/api", "hub_uuid": hub_uuid, "mqtt_port": "1883"},
         )
         self._zeroconf.register_service(self._info)
 

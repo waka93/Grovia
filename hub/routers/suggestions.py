@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from hub.db.database import get_db
-from hub.models.models import AppSettings
+from hub.models.models import AppSettings, Plant
 from hub.schemas.suggestion import SuggestionRequest, SuggestionResponse
 from hub.services import gpt_suggestion_engine, static_suggestion_engine
 
@@ -16,6 +16,10 @@ def _get_setting(db: Session, key: str, default: str = "") -> str:
 
 @router.post("", response_model=SuggestionResponse)
 def get_suggestions(body: SuggestionRequest, db: Session = Depends(get_db)):
+    # B3: validate plant_id exists in the DB before passing to engine or cache
+    if db.get(Plant, body.plant_id) is None:
+        raise HTTPException(status_code=404, detail="Plant not found")
+
     mode = _get_setting(db, "suggestion_mode", "static")
     readings = {mid: r.model_dump() for mid, r in body.readings.items()}
     thresholds = {mid: t.model_dump() for mid, t in body.thresholds.items()}

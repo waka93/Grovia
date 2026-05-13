@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/plant.dart';
+import '../../core/providers/hub_provider.dart';
 import '../../core/providers/plant_provider.dart';
 import '../plants/plant_list_screen.dart';
 
@@ -9,6 +10,8 @@ class HomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Activate hub-event listener so tombstone events invalidate providers
+    ref.watch(hubEventListenerProvider);
     final plantsAsync = ref.watch(plantListProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Grovia')),

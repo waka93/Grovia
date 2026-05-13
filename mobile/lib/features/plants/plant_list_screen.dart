@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/models/plant.dart';
 import '../../core/providers/health_provider.dart';
 import '../../core/providers/plant_provider.dart';
 import 'plant_detail_screen.dart';
@@ -34,7 +35,7 @@ class PlantListScreen extends ConsumerWidget {
 
 /// M6: ListTile with a colored leading circle (health indicator).
 class _PlantTile extends ConsumerWidget {
-  final dynamic plant;
+  final Plant plant;
 
   const _PlantTile({required this.plant});
 

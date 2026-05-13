@@ -4,6 +4,8 @@ import math
 from datetime import datetime, timezone
 from typing import Callable
 
+from sqlalchemy.exc import IntegrityError
+
 from hub.models.models import SensorNode, SensorReading
 
 logger = logging.getLogger(__name__)
@@ -59,6 +61,8 @@ class MqttSubscriber:
             db.add(SensorReading(node_id=node_id, metric_id=metric_id, value=value, timestamp=ts))
             try:
                 db.commit()
+            except IntegrityError:
+                db.rollback()  # duplicate detected by UniqueConstraint — safe to ignore
             except Exception:
                 db.rollback()
                 logger.exception("Failed to commit sensor reading for node=%s metric=%s", node_id, metric_id)
@@ -82,8 +86,16 @@ class MqttSubscriber:
         except IndexError:
             return
 
-        metrics = data.get("metrics", [])
-        actuators = data.get("actuators", [])
+        _MAX_LIST_LEN = 50
+        _MAX_ELEM_LEN = 64
+
+        def _sanitize_list(lst) -> list:
+            if not isinstance(lst, list):
+                return []
+            return [str(e)[:_MAX_ELEM_LEN] for e in lst[:_MAX_LIST_LEN]]
+
+        metrics = _sanitize_list(data.get("metrics", []))
+        actuators = _sanitize_list(data.get("actuators", []))
         firmware = data.get("firmware", None)
         polling_interval = data.get("pollingIntervalSeconds", 60)
 
@@ -101,7 +113,12 @@ class MqttSubscriber:
                 if firmware is not None:
                     node.firmware = firmware
             else:
-                # INSERT new node
+                # INSERT new node — log a warning so operators are aware of auto-registration
+                logger.warning(
+                    "Auto-registering new sensor node from announce: node_id=%s "
+                    "(Phase 1: unattended; verify this is a trusted device)",
+                    node_id,
+                )
                 node_name = data.get("nodeId", node_id)
                 db.add(SensorNode(
                     id=node_id,

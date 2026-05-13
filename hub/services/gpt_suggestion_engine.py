@@ -5,7 +5,7 @@ from typing import Callable, Optional
 
 from fastapi import HTTPException
 
-from hub.models.models import SuggestionCache
+from hub.models.models import MetricConfig, SuggestionCache
 
 _TTL_SECONDS = 600
 _SYSTEM_PROMPT = (
@@ -69,7 +69,12 @@ class GptSuggestionEngine:
             owns_session = False
 
         try:
-            cache_key = _make_hash(plant_id, readings)
+            # B6: allowlist metric_ids against registered MetricConfig rows
+            valid_metric_ids = {row.id for row in db.query(MetricConfig.id).all()}
+            safe_readings = {k: v for k, v in readings.items() if k in valid_metric_ids}
+            safe_thresholds = {k: v for k, v in thresholds.items() if k in valid_metric_ids}
+
+            cache_key = _make_hash(plant_id, safe_readings)
             now = datetime.now(timezone.utc)
             cached = db.get(SuggestionCache, cache_key)
             if cached:
@@ -77,7 +82,7 @@ class GptSuggestionEngine:
                 if age < _TTL_SECONDS:
                     return cached.suggestion, True
 
-            prompt = _build_prompt(plant_id, readings, thresholds)
+            prompt = _build_prompt(plant_id, safe_readings, safe_thresholds)
             try:
                 suggestion = self._call_openai(prompt)
             except Exception as exc:

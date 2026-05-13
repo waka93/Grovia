@@ -7,11 +7,11 @@ import 'hub_provider.dart';
 import 'plant_provider.dart';
 
 /// B13: MqttService singleton provider — one shared MQTT connection per app session.
+/// Uses the MQTT port from hub discovery (TXT record, default 1883).
 final mqttServiceProvider = FutureProvider<MqttService>((ref) async {
-  final baseUrl = await ref.watch(hubBaseUrlProvider.future);
-  // Extract host from the base URL (strip http:// and port)
-  final uri = Uri.parse(baseUrl);
-  final service = MqttService(brokerHost: uri.host, brokerPort: 1883);
+  final info = await ref.watch(hubInfoProvider.future);
+  final uri = Uri.parse(info.baseUrl);
+  final service = MqttService(brokerHost: uri.host, brokerPort: info.mqttPort);
   await service.connect();
   ref.onDispose(service.disconnect);
   return service;

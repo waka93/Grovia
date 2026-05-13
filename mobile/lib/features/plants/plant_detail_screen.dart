@@ -148,6 +148,28 @@ class _MetricRow extends StatelessWidget {
     final threshold = plant?.thresholds[metric.id];
     final currentValue = reading?.value;
 
+    Widget statusChip;
+    if (currentValue == null) {
+      statusChip = const Chip(label: Text('No Data'));
+    } else if (threshold == null) {
+      statusChip = Chip(label: Text('${currentValue}${metric.unit}'));
+    } else if (currentValue < threshold.desiredMin) {
+      statusChip = Chip(
+        label: Text('Low ${currentValue}${metric.unit}'),
+        backgroundColor: Colors.orange.shade100,
+      );
+    } else if (currentValue > threshold.desiredMax) {
+      statusChip = Chip(
+        label: Text('High ${currentValue}${metric.unit}'),
+        backgroundColor: Colors.red.shade100,
+      );
+    } else {
+      statusChip = Chip(
+        label: Text('OK ${currentValue}${metric.unit}'),
+        backgroundColor: Colors.green.shade100,
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -156,10 +178,7 @@ class _MetricRow extends StatelessWidget {
           if (threshold != null)
             Text('${threshold.desiredMin}–${threshold.desiredMax}${metric.unit}'),
           const SizedBox(width: 8),
-          if (currentValue != null)
-            Text('${currentValue}${metric.unit}')
-          else
-            const Chip(label: Text('No Data')),
+          statusChip,
         ],
       ),
     );

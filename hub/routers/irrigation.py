@@ -1,15 +1,18 @@
 import json
+from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from hub.db.database import get_db
 from hub.models.models import AppSettings, SensorNode
+from hub.mqtt.client import mqtt_client
+from hub.services.irrigation_monitor import _DEFAULT_CAP_SECONDS, monitor_instance
 
 router = APIRouter(prefix="/api/irrigation", tags=["irrigation"])
 
-_DEFAULT_CAP_SECONDS = 300
+_NODE_ID_PATTERN = r"^[A-Za-z0-9_-]{1,128}$"
 
 
 class IrrigationBody(BaseModel):
@@ -32,7 +35,11 @@ def _validate_actuator(node: SensorNode, actuator_id: str) -> None:
 
 
 @router.post("/{node_id}/trigger", status_code=204)
-def trigger_irrigation(node_id: str, body: IrrigationBody, db: Session = Depends(get_db)):
+def trigger_irrigation(
+    node_id: str = Path(..., pattern=_NODE_ID_PATTERN),
+    body: IrrigationBody = ...,
+    db: Session = Depends(get_db),
+):
     # B3: verify node is registered
     node = db.get(SensorNode, node_id)
     if node is None:
@@ -45,21 +52,20 @@ def trigger_irrigation(node_id: str, body: IrrigationBody, db: Session = Depends
     topic = f"grovia/nodes/{node_id}/actuators/{body.actuator_id}/command"
     payload = json.dumps({"action": "ON", "durationSeconds": cap})
 
-    # Import module-level singletons (set at startup)
-    from hub.mqtt.client import mqtt_client
-    from hub.services.irrigation_monitor import monitor_instance
-
     if mqtt_client is not None:
         mqtt_client.publish(topic, payload, qos=1)
 
     # Update debounce tracker so automatic monitor respects manual trigger
     if monitor_instance is not None:
-        from datetime import datetime, timezone
-        monitor_instance._last_triggered[node_id] = datetime.now(timezone.utc)
+        monitor_instance.mark_triggered(node_id)
 
 
 @router.post("/{node_id}/stop", status_code=204)
-def stop_irrigation(node_id: str, body: IrrigationBody, db: Session = Depends(get_db)):
+def stop_irrigation(
+    node_id: str = Path(..., pattern=_NODE_ID_PATTERN),
+    body: IrrigationBody = ...,
+    db: Session = Depends(get_db),
+):
     # B3: verify node is registered
     node = db.get(SensorNode, node_id)
     if node is None:
@@ -71,12 +77,9 @@ def stop_irrigation(node_id: str, body: IrrigationBody, db: Session = Depends(ge
     topic = f"grovia/nodes/{node_id}/actuators/{body.actuator_id}/command"
     payload = json.dumps({"action": "OFF", "durationSeconds": 0})
 
-    from hub.mqtt.client import mqtt_client
-    from hub.services.irrigation_monitor import monitor_instance
-
     if mqtt_client is not None:
         mqtt_client.publish(topic, payload, qos=1)
 
     # Clear debounce so monitor can re-trigger when moisture is low again
     if monitor_instance is not None:
-        monitor_instance._last_triggered.pop(node_id, None)
+        monitor_instance.clear_triggered(node_id)

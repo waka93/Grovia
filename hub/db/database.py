@@ -41,6 +41,7 @@ def init_db():
         os.makedirs(_actual_db_path.parent, exist_ok=True)
     with engine.connect() as conn:
         conn.execute(text("PRAGMA journal_mode=WAL"))
+        conn.execute(text("PRAGMA foreign_keys = ON"))
         conn.commit()
     Base.metadata.create_all(bind=engine)
     if _actual_db_path is not None and _actual_db_path.exists():
