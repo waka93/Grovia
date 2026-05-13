@@ -1,6 +1,6 @@
 import hashlib
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Callable
 
 from hub.models.models import MetricConfig, SuggestionCache
@@ -92,5 +92,8 @@ class GptSuggestionEngine:
                 db.add(SuggestionCache(hash=cache_key, suggestion=suggestion, cached_at=now.replace(tzinfo=None)))
             db.commit()
             return suggestion, False
+        except Exception:
+            db.rollback()
+            raise
         finally:
             db.close()

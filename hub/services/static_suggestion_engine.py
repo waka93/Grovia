@@ -44,6 +44,9 @@ def evaluate(
         else:
             codes = _DEFAULT_CONDITION_CODES.get(metric_id, {})
 
+        if not codes:
+            continue
+
         if value < min_val:
             code = codes.get("LOW", f"{metric_id}_LOW")
             severity = "low"

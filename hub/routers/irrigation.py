@@ -29,7 +29,7 @@ def _validate_actuator(node: SensorNode, actuator_id: str) -> None:
         registered = json.loads(node.actuators)
     except (json.JSONDecodeError, TypeError):
         registered = []
-    if registered and actuator_id not in registered:
+    if not registered or actuator_id not in registered:
         raise HTTPException(status_code=422, detail="Unknown actuator")
 
 

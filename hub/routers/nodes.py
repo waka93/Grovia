@@ -18,7 +18,7 @@ class PairBody(BaseModel):
 
 
 class IntervalBody(BaseModel):
-    seconds: int = Field(ge=10, le=600)  # M9
+    seconds: int = Field(ge=10, le=86400)
 
 
 @router.get("", response_model=list[SensorNodeResponse])

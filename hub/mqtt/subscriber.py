@@ -1,6 +1,7 @@
 import json
 import logging
 import math
+import re
 from datetime import datetime, timezone
 from typing import Callable
 
@@ -14,6 +15,7 @@ _MAX_LIST_LEN = 50
 _MAX_ELEM_LEN = 64
 _MAX_FIRMWARE_LEN = 128
 _MAX_NODE_NAME_LEN = 128
+_TOPIC_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 class MqttSubscriber:
@@ -37,6 +39,9 @@ class MqttSubscriber:
             node_id = parts[2]
             metric_id = parts[4]
         except IndexError:
+            return
+
+        if not _TOPIC_ID_RE.match(node_id) or not _TOPIC_ID_RE.match(metric_id):
             return
 
         try:
@@ -89,6 +94,9 @@ class MqttSubscriber:
         try:
             node_id = topic.split("/")[2]
         except IndexError:
+            return
+
+        if not _TOPIC_ID_RE.match(node_id):
             return
 
         def _sanitize_list(lst) -> list:
