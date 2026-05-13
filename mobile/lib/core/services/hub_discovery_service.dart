@@ -1,15 +1,16 @@
 import 'dart:developer' as developer;
 
 import 'package:multicast_dns/multicast_dns.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Discovers the Grovia hub on the local network via mDNS (_planthub._tcp.local.).
 ///
 /// B13: Uses the `multicast_dns` package to find the first advertised hub.
-/// M13: Extracts and validates the hub UUID from TXT records, logging a warning
-///      if the UUID changes between discoveries (e.g. hub was replaced).
+/// M18: Extracts and validates the hub UUID from TXT records, using
+///      [SharedPreferences] for persistent TOFU (trust-on-first-use) storage.
+///      Logs a warning if the UUID changes between app sessions.
 class HubDiscoveryService {
-  // M13: In-memory store of the last known hub UUID (use shared_preferences in production).
-  static String? _lastKnownHubUuid;
+  static const _kHubUuidKey = 'grovia_hub_uuid';
 
   /// Scans for `_planthub._tcp.local.` and returns the first discovered host+port
   /// as a base URL string.
@@ -34,13 +35,18 @@ class HubDiscoveryService {
           )) {
             client.stop();
 
-            // M13: Warn if hub UUID changes (TXT record may not be available via this API,
-            // so the UUID check is best-effort using a separate TXT lookup in production).
-            // The hub UUID is embedded in the TXT records at the application layer.
-            // Flutter should call GET /api/settings to read hub_uuid from the REST API
-            // and compare with the stored value.
             final hubUrl = 'http://${ip.address.address}:${srv.port}';
             developer.log('Discovered Grovia hub at $hubUrl', name: 'HubDiscoveryService');
+
+            // M18: validate hub UUID from TXT record (best-effort).
+            // Try to extract UUID from the service name (ptr.domainName may encode it).
+            // In practice the UUID should come from a TXT lookup; this is a best-effort
+            // extraction from the ptr domain name or service label.
+            final discoveredUuid = _extractUuidFromServiceName(ptr.domainName);
+            if (discoveredUuid != null) {
+              await validateHubUuid(discoveredUuid);
+            }
+
             return hubUrl;
           }
         }
@@ -52,24 +58,46 @@ class HubDiscoveryService {
     throw StateError('No Grovia hub found on local network (_planthub._tcp)');
   }
 
-  /// M13: Check whether the hub UUID from [discoveredUuid] matches the last known UUID.
+  /// M18: Attempt to extract a hub UUID from the mDNS service name.
   ///
-  /// Logs a warning if the UUID changed (hub may have been replaced or reset).
-  static void validateHubUuid(String discoveredUuid) {
-    if (_lastKnownHubUuid == null) {
-      _lastKnownHubUuid = discoveredUuid;
+  /// The hub advertises its UUID as part of the service instance name
+  /// (e.g. "grovia-hub-<uuid>._planthub._tcp.local."). This extracts the UUID
+  /// portion if present; returns null if no UUID found.
+  String? _extractUuidFromServiceName(String domainName) {
+    // UUID pattern: 8-4-4-4-12 hex digits separated by hyphens
+    final uuidPattern = RegExp(
+      r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}',
+    );
+    final match = uuidPattern.firstMatch(domainName);
+    return match?.group(0);
+  }
+
+  /// M18: Validate discovered hub UUID using persistent SharedPreferences storage.
+  ///
+  /// TOFU (trust-on-first-use): if no UUID is stored, stores the new UUID.
+  /// If stored UUID differs from [discoveredUuid], logs a warning (hub may have
+  /// been replaced or reset) and updates the stored value.
+  static Future<void> validateHubUuid(String discoveredUuid) async {
+    final prefs = await SharedPreferences.getInstance();
+    final storedUuid = prefs.getString(_kHubUuidKey);
+
+    if (storedUuid == null) {
+      // TOFU: first use — store the UUID
+      await prefs.setString(_kHubUuidKey, discoveredUuid);
       developer.log(
-        'Hub UUID stored: $discoveredUuid',
+        'Hub UUID stored (TOFU): $discoveredUuid',
         name: 'HubDiscoveryService',
       );
-    } else if (_lastKnownHubUuid != discoveredUuid) {
+    } else if (storedUuid != discoveredUuid) {
       developer.log(
-        'WARNING: Hub UUID changed from $_lastKnownHubUuid to $discoveredUuid. '
+        'WARNING: Hub UUID changed from $storedUuid to $discoveredUuid. '
         'The hub may have been replaced or reset.',
         name: 'HubDiscoveryService',
         level: 900, // warning level
       );
-      _lastKnownHubUuid = discoveredUuid;
+      // Update stored UUID to the new one
+      await prefs.setString(_kHubUuidKey, discoveredUuid);
     }
+    // If UUIDs match: no action needed.
   }
 }

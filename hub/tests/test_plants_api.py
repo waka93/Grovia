@@ -1,11 +1,11 @@
 # Behavior: Plants CRUD via REST API (AC-3, AC-11, PRD US-2, US-7)
 
+# B8: node_id removed — creating a plant without a node is a valid first step
 VALID_PLANT = {
     "name": "Tomato #1",
     "species_id": "solanum-lycopersicum",
     "species_name": "Solanum lycopersicum",
     "type_id": "tomato",
-    "node_id": "aaaaaaaa-0000-0000-0000-000000000001",
     "thresholds": {
         "soil_moisture": {"desired_min": 40.0, "desired_max": 70.0, "source": "manual"}
     },
@@ -74,3 +74,11 @@ def test_multiple_plants_all_appear_in_list(client):
     assert len(plants) == 2
     names = {p["name"] for p in plants}
     assert names == {"Tomato #1", "Tomato #2"}
+
+
+def test_create_plant_with_unknown_node_returns_404(client):
+    """B8: POST /api/plants with a node_id that doesn't exist must return 404."""
+    payload = {**VALID_PLANT, "node_id": "nonexistent-node-uuid"}
+    response = client.post("/api/plants", json=payload)
+    assert response.status_code == 404
+    assert "node" in response.json()["detail"].lower()

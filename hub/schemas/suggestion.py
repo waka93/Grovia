@@ -1,6 +1,6 @@
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ReadingInput(BaseModel):
@@ -15,7 +15,7 @@ class ThresholdInput(BaseModel):
 
 
 class SuggestionRequest(BaseModel):
-    plant_id: str
+    plant_id: str = Field(..., max_length=255)  # B6
     readings: dict[str, ReadingInput]
     thresholds: dict[str, ThresholdInput]
 

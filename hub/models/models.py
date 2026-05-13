@@ -1,8 +1,13 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, Float, Integer, String, Text
+from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String, Text
 
 from hub.db.database import Base
+
+
+def _utcnow():
+    """M16: timezone-aware utcnow that strips tzinfo for storage (SQLite compat)."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class Plant(Base):
@@ -12,10 +17,10 @@ class Plant(Base):
     species_id = Column(String, nullable=False)
     species_name = Column(String, nullable=False)
     type_id = Column(String, nullable=False)
-    node_id = Column(String, nullable=False)
+    node_id = Column(String, nullable=True)  # B8: optional — plant can exist without a node
     thresholds = Column(Text, nullable=False, default="{}")
     photo_url = Column(String, nullable=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=_utcnow)  # M16
 
 
 class MetricConfig(Base):
@@ -27,6 +32,13 @@ class MetricConfig(Base):
     sensor_type = Column(String, nullable=False)
 
 
+class PlantMetric(Base):
+    """B11: join table linking plants to their associated metric configs."""
+    __tablename__ = "plant_metrics"
+    plant_id = Column(String, ForeignKey("plants.id"), primary_key=True)
+    metric_id = Column(String, ForeignKey("metric_configs.id"), primary_key=True)
+
+
 class SensorNode(Base):
     __tablename__ = "sensor_nodes"
     id = Column(String, primary_key=True)
@@ -35,6 +47,7 @@ class SensorNode(Base):
     actuators = Column(Text, nullable=False, default="[]")
     last_seen = Column(DateTime, nullable=True)
     polling_interval_seconds = Column(Integer, nullable=False, default=60)
+    firmware = Column(String, nullable=True)  # B1: populated from announce payload
 
 
 class SensorReading(Base):

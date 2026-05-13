@@ -8,7 +8,7 @@ class Plant {
   final String speciesId;
   final String speciesName;
   final String typeId;
-  final String nodeId;
+  final String? nodeId;  // B8: optional — plant can exist without a paired sensor node
   final Map<String, MetricThreshold> thresholds;
   final String? photoUrl;
   final DateTime createdAt;
@@ -19,7 +19,7 @@ class Plant {
     required this.speciesId,
     required this.speciesName,
     required this.typeId,
-    required this.nodeId,
+    this.nodeId,
     required this.thresholds,
     this.photoUrl,
     required this.createdAt,
@@ -31,7 +31,7 @@ class Plant {
         speciesId: json['species_id'] as String,
         speciesName: json['species_name'] as String,
         typeId: json['type_id'] as String,
-        nodeId: json['node_id'] as String,
+        nodeId: json['node_id'] as String?,  // B8: nullable
         thresholds: (json['thresholds'] as Map<String, dynamic>).map(
           (k, v) => MapEntry(k, MetricThreshold.fromJson(v as Map<String, dynamic>)),
         ),

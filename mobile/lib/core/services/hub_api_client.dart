@@ -55,10 +55,21 @@ class HubApiClient {
   }
 
   /// POST /api/suggestions
-  Future<List<Suggestion>> getSuggestions(String plantId) async {
+  ///
+  /// B2: includes readings and thresholds in the request body so the hub can
+  /// evaluate conditions without an additional DB round-trip.
+  Future<List<Suggestion>> getSuggestions(
+    String plantId,
+    Map<String, dynamic> readings,
+    Map<String, dynamic> thresholds,
+  ) async {
     final response = await _dio.post<Map<String, dynamic>>(
       '/api/suggestions',
-      data: {'plant_id': plantId},
+      data: {
+        'plant_id': plantId,
+        'readings': readings,
+        'thresholds': thresholds,
+      },
     );
     final items = (response.data?['suggestions'] as List<dynamic>? ?? []);
     return items
@@ -82,6 +93,16 @@ class HubApiClient {
   Future<void> triggerIrrigation(String nodeId, {String actuatorId = 'relay_1'}) async {
     await _dio.post<void>(
       '/api/irrigation/$nodeId/trigger',
+      data: {'actuator_id': actuatorId},
+    );
+  }
+
+  /// POST /api/irrigation/{nodeId}/stop
+  ///
+  /// m7: Stop active irrigation for the given node and actuator.
+  Future<void> stopIrrigation(String nodeId, {String actuatorId = 'relay_1'}) async {
+    await _dio.post<void>(
+      '/api/irrigation/$nodeId/stop',
       data: {'actuator_id': actuatorId},
     );
   }

@@ -16,6 +16,17 @@ class Base(DeclarativeBase):
     pass
 
 
+# M1: parse the actual SQLite file path from DATABASE_URL so chmod targets the right file
+if DATABASE_URL.startswith("sqlite:///") and not DATABASE_URL.endswith(":memory:"):
+    _db_file_path = Path(DATABASE_URL.replace("sqlite:///", ""))
+    if _db_file_path.is_absolute():
+        _actual_db_path = _db_file_path
+    else:
+        _actual_db_path = Path.cwd() / _db_file_path
+else:
+    _actual_db_path = None
+
+
 def get_db():
     db = SessionLocal()
     try:
@@ -25,10 +36,12 @@ def get_db():
 
 
 def init_db():
-    os.makedirs(_default_db_path.parent, exist_ok=True)
+    # M1: use the parsed path for directory creation and chmod
+    if _actual_db_path is not None:
+        os.makedirs(_actual_db_path.parent, exist_ok=True)
     with engine.connect() as conn:
         conn.execute(text("PRAGMA journal_mode=WAL"))
         conn.commit()
     Base.metadata.create_all(bind=engine)
-    if _default_db_path.exists():
-        os.chmod(_default_db_path, 0o600)
+    if _actual_db_path is not None and _actual_db_path.exists():
+        os.chmod(_actual_db_path, 0o600)

@@ -21,7 +21,7 @@ class PlantCreate(BaseModel):
     species_id: str
     species_name: str
     type_id: str
-    node_id: str
+    node_id: Optional[str] = None  # B8: optional — plant can exist without a paired node
     thresholds: dict[str, MetricThresholdSchema] = {}
     photo_url: Optional[str] = None
 
@@ -32,7 +32,7 @@ class PlantResponse(BaseModel):
     species_id: str
     species_name: str
     type_id: str
-    node_id: str
+    node_id: Optional[str]  # B8: optional
     thresholds: dict[str, MetricThresholdSchema]
     photo_url: Optional[str]
     created_at: datetime

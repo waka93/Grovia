@@ -24,7 +24,11 @@ def get_suggestions(body: SuggestionRequest, db: Session = Depends(get_db)):
         api_key = _get_setting(db, "gpt_api_key")
         if not api_key:
             raise HTTPException(status_code=400, detail="GPT API key not configured. Add an API key in settings.")
-        engine = gpt_suggestion_engine.GptSuggestionEngine(api_key=api_key, db=db)
+        # M3: engine manages its own session lifecycle via session_factory.
+        # Derive session_factory from db.bind so test overrides are respected.
+        from sqlalchemy.orm import sessionmaker as _sessionmaker
+        _factory = _sessionmaker(bind=db.bind)
+        engine = gpt_suggestion_engine.GptSuggestionEngine(api_key=api_key, session_factory=_factory)
         suggestion_text, cached = engine.get_suggestion(body.plant_id, readings, thresholds)
         return SuggestionResponse(
             suggestions=[{"condition_code": None, "message": suggestion_text, "severity": "ok"}],

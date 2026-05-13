@@ -55,13 +55,15 @@ class _PlantDetailScreenState extends ConsumerState<PlantDetailScreen> {
             loading: () => const SizedBox.shrink(),
             error: (e, _) => Text('Error: $e'),
           ),
-          // M7: Show irrigation override button only when plant has a paired node
+          // m7: Show irrigation toggle button only when plant has a paired node
           plantAsync.maybeWhen(
-            data: (plant) => plant.nodeId.isNotEmpty
+            data: (plant) => plant.nodeId != null && plant.nodeId!.isNotEmpty
                 ? _IrrigationButton(
                     plant: plant,
                     irrigating: _irrigating,
-                    onTap: () => _onStartWatering(plant),
+                    onTap: () => _irrigating
+                        ? _onStopWatering(plant)
+                        : _onStartWatering(plant),
                   )
                 : const SizedBox.shrink(),
             orElse: () => const SizedBox.shrink(),
@@ -75,16 +77,37 @@ class _PlantDetailScreenState extends ConsumerState<PlantDetailScreen> {
     setState(() => _irrigating = true);
     try {
       final client = await ref.read(hubApiClientProvider.future);
-      await client.triggerIrrigation(plant.nodeId);
+      await client.triggerIrrigation(plant.nodeId!);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Watering started')),
         );
       }
+      // m7: keep _irrigating = true so "Stop Watering" is shown
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Failed to start watering: $e')),
+        );
+      }
+      if (mounted) setState(() => _irrigating = false);
+    }
+  }
+
+  /// m7: Stop active irrigation for the plant's node.
+  Future<void> _onStopWatering(Plant plant) async {
+    try {
+      final client = await ref.read(hubApiClientProvider.future);
+      await client.stopIrrigation(plant.nodeId!);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Watering stopped')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to stop watering: $e')),
         );
       }
     } finally {
@@ -160,7 +183,8 @@ class _SuggestionsSection extends StatelessWidget {
   }
 }
 
-/// M7: Irrigation override button — only shown when plant has a paired node.
+/// m7: Irrigation toggle button — shows "Start Watering" or "Stop Watering"
+/// depending on the current irrigation state. Only shown when plant has a paired node.
 class _IrrigationButton extends StatelessWidget {
   final Plant plant;
   final bool irrigating;
@@ -177,20 +201,9 @@ class _IrrigationButton extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 24),
       child: ElevatedButton(
-        onPressed: irrigating ? null : onTap,
+        onPressed: onTap,
         child: irrigating
-            ? const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                  SizedBox(width: 8),
-                  Text('Starting...'),
-                ],
-              )
+            ? const Text('Stop Watering')
             : const Text('Start Watering'),
       ),
     );

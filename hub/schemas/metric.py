@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import List, Optional
 
 from pydantic import BaseModel
 
@@ -27,5 +28,18 @@ class SensorReadingResponse(BaseModel):
     metric_id: str
     value: float
     timestamp: datetime
+
+    model_config = {"from_attributes": True}
+
+
+# m5: response schema for list_nodes
+class SensorNodeResponse(BaseModel):
+    id: str
+    name: str
+    metrics: List[str]
+    actuators: List[str]
+    last_seen: Optional[datetime]
+    polling_interval_seconds: int
+    firmware: Optional[str]
 
     model_config = {"from_attributes": True}

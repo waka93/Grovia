@@ -90,12 +90,19 @@ async def lifespan(app: FastAPI):
     subscriber = MqttSubscriber(session_factory=SessionLocal)
 
     def _on_message(_client, _userdata, msg):
+        topic = msg.topic
+        payload_str = msg.payload.decode("utf-8", errors="replace")
         try:
-            subscriber.handle_message(msg.topic, msg.payload.decode("utf-8", errors="replace"))
+            if topic.endswith("/announce"):
+                subscriber.handle_announce(topic, payload_str)
+            else:
+                subscriber.handle_message(topic, payload_str)
         except Exception:
-            logger.exception("Error dispatching MQTT message on topic %s", msg.topic)
+            logger.exception("Error dispatching MQTT message on topic %s", topic)
 
+    # B1: subscribe to both metrics and announce topics
     client.subscribe("grovia/nodes/+/metrics/+")
+    client.subscribe("grovia/nodes/+/announce")
     client.on_message = _on_message
 
     # --- IrrigationMonitor (B1, B7: uses session_factory) ---
@@ -109,8 +116,8 @@ async def lifespan(app: FastAPI):
     loop = asyncio.get_event_loop()
     await loop.run_in_executor(None, advertiser.start)
 
-    # --- 30-day pruner (M2) ---
-    pruner_task = asyncio.create_task(prune_old_readings())
+    # --- 30-day pruner (M2, M15: inject SessionLocal) ---
+    pruner_task = asyncio.create_task(prune_old_readings(SessionLocal))
 
     logger.info("Grovia Hub started. MQTT broker: %s:%s", broker_host, broker_port)
 
@@ -122,6 +129,8 @@ async def lifespan(app: FastAPI):
     # Cancel background tasks
     irrigation_task.cancel()
     pruner_task.cancel()
+    # m3: await task cancellation before shutdown to avoid resource leaks
+    await asyncio.gather(irrigation_task, pruner_task, return_exceptions=True)
 
     # Send OFF to all actively irrigating nodes and cancel safety tasks
     await monitor.shutdown()

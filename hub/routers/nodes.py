@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from hub.db.database import get_db
 from hub.models.models import Plant, SensorNode
+from hub.schemas.metric import SensorNodeResponse
 
 router = APIRouter(prefix="/api/nodes", tags=["nodes"])
 
@@ -18,17 +19,19 @@ class IntervalBody(BaseModel):
     seconds: int = Field(ge=10, le=600)  # M9
 
 
-@router.get("", response_model=list[dict])
+@router.get("", response_model=list[SensorNodeResponse])
 def list_nodes(db: Session = Depends(get_db)):
     nodes = db.query(SensorNode).all()
     return [
-        {
-            "id": n.id,
-            "name": n.name,
-            "metrics": json.loads(n.metrics),
-            "actuators": json.loads(n.actuators),
-            "polling_interval_seconds": n.polling_interval_seconds,
-        }
+        SensorNodeResponse(
+            id=n.id,
+            name=n.name,
+            metrics=json.loads(n.metrics),
+            actuators=json.loads(n.actuators),
+            last_seen=n.last_seen,
+            polling_interval_seconds=n.polling_interval_seconds,
+            firmware=n.firmware,
+        )
         for n in nodes
     ]
 

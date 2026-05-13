@@ -1,12 +1,12 @@
 from typing import Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class SettingsUpdate(BaseModel):
     suggestion_mode: Optional[Literal["static", "gpt"]] = None  # M11
     gpt_api_key: Optional[str] = None
-    irrigation_cap_seconds: Optional[int] = None
+    irrigation_cap_seconds: Optional[int] = Field(default=None, ge=1, le=3600)
 
 
 class SettingsResponse(BaseModel):

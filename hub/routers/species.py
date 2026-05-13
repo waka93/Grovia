@@ -1,3 +1,4 @@
+import asyncio
 import os
 from typing import Optional
 
@@ -13,6 +14,7 @@ router = APIRouter(prefix="/api/species", tags=["species"])
 _client_instance: Optional[SpeciesClient] = None
 _search_cache: dict[str, list] = {}
 _SEARCH_CACHE_MAXSIZE = 200
+_cache_lock = asyncio.Lock()  # m2: lock to prevent concurrent cache mutations
 
 
 def get_species_client() -> SpeciesClient:
@@ -30,18 +32,20 @@ async def search_species(
     q: str = Query(..., min_length=1, max_length=200),  # M9
     db: Session = Depends(get_db),
 ):
-    # M1: check cache first
-    if q in _search_cache:
-        return _search_cache[q]
-
+    # m2: check cache under lock; release lock before the HTTP call
+    async with _cache_lock:
+        if q in _search_cache:
+            return _search_cache[q]
+    # Cache miss: perform HTTP call outside the lock
     client = get_species_client()
     results = await client.search(q)
-
-    # M1: simple LRU-like cache — evict oldest entry if at capacity
-    if len(_search_cache) >= _SEARCH_CACHE_MAXSIZE:
-        oldest_key = next(iter(_search_cache))
-        del _search_cache[oldest_key]
-    _search_cache[q] = results
+    # Re-acquire lock to write the result
+    async with _cache_lock:
+        # M1: simple LRU-like cache — evict oldest entry if at capacity
+        if len(_search_cache) >= _SEARCH_CACHE_MAXSIZE:
+            oldest_key = next(iter(_search_cache))
+            del _search_cache[oldest_key]
+        _search_cache[q] = results
     return results
 
 

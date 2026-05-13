@@ -94,6 +94,10 @@ class IrrigationMonitor:
                     self.mqtt.publish(t, json.dumps({"action": "OFF", "durationSeconds": 0}), qos=1)
 
                 self._safety_tasks[node_id] = asyncio.create_task(_send_off())
+                # m1: remove completed tasks from _safety_tasks automatically
+                self._safety_tasks[node_id].add_done_callback(
+                    lambda t, nid=node_id: self._safety_tasks.pop(nid, None)
+                )
         finally:
             if self._owns_session:
                 db.close()

@@ -55,7 +55,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: 12),
           ElevatedButton(
             key: const Key('suggestion_mode_toggle'),
-            onPressed: () => _onToggle(settings),
+            onPressed: () async => _onToggle(settings),
             child: Text(current == SuggestionMode.gpt ? 'Switch to Static' : 'Switch to AI (GPT)'),
           ),
           if (_apiKeyError != null) ...[
@@ -91,8 +91,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  void _onToggle(AppSettings settings) {
+  // B5: make _onToggle async and persist the new mode to the hub
+  Future<void> _onToggle(AppSettings settings) async {
     final current = _mode ?? settings.suggestionMode;
+    SuggestionMode newMode;
     if (current == SuggestionMode.static) {
       if (!settings.gptApiKeyConfigured) {
         setState(() {
@@ -100,15 +102,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         });
         return;
       }
-      setState(() {
-        _mode = SuggestionMode.gpt;
-        _apiKeyError = null;
-      });
+      newMode = SuggestionMode.gpt;
     } else {
-      setState(() {
-        _mode = SuggestionMode.static;
-        _apiKeyError = null;
-      });
+      newMode = SuggestionMode.static;
+    }
+
+    setState(() {
+      _mode = newMode;
+      _apiKeyError = null;
+    });
+
+    // B5: persist the new mode to the hub (following the _saveApiKey pattern)
+    try {
+      final client = await ref.read(hubApiClientProvider.future);
+      await client.updateSettings({'suggestion_mode': newMode.name});
+      ref.invalidate(settingsProvider);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to save suggestion mode: $e')),
+        );
+      }
     }
   }
 

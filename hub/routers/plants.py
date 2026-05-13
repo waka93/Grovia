@@ -1,12 +1,13 @@
 import json
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from hub.db.database import get_db
-from hub.models.models import MetricConfig, Plant, SensorReading
+from hub.models.models import MetricConfig, Plant, PlantMetric, SensorNode, SensorReading
 from hub.schemas.metric import MetricConfigResponse, SensorReadingResponse
 from hub.schemas.plant import PlantCreate, PlantResponse
 
@@ -34,6 +35,12 @@ def list_plants(db: Session = Depends(get_db)):
 
 @router.post("", response_model=PlantResponse, status_code=201)
 def create_plant(body: PlantCreate, db: Session = Depends(get_db)):
+    # B8: validate node_id if provided
+    if body.node_id is not None:
+        node = db.get(SensorNode, body.node_id)
+        if node is None:
+            raise HTTPException(status_code=404, detail="Node not found")
+
     plant = Plant(
         id=str(uuid.uuid4()),
         name=body.name,
@@ -43,11 +50,21 @@ def create_plant(body: PlantCreate, db: Session = Depends(get_db)):
         node_id=body.node_id,
         thresholds=json.dumps({k: v.model_dump() for k, v in body.thresholds.items()}),
         photo_url=body.photo_url,
-        created_at=datetime.utcnow(),
+        created_at=datetime.now(timezone.utc).replace(tzinfo=None),  # M16
     )
     db.add(plant)
     db.commit()
     db.refresh(plant)
+    return _to_response(plant)
+
+
+# B10: GET /api/plants/{plant_id} — placed before sub-routes to avoid routing conflicts.
+# NOTE: This endpoint is not in the RFC but is required by the mobile client (RFC gap).
+@router.get("/{plant_id}", response_model=PlantResponse)
+def get_plant(plant_id: str, db: Session = Depends(get_db)):
+    plant = db.get(Plant, plant_id)
+    if not plant:
+        raise HTTPException(status_code=404, detail="Plant not found")
     return _to_response(plant)
 
 
@@ -68,14 +85,26 @@ def delete_plant(plant_id: str, db: Session = Depends(get_db)):
         )
 
 
+class _PlantMetricBody(BaseModel):
+    metric_id: str
+
+
 # B11: GET /api/plants/{plant_id}/metrics
 @router.get("/{plant_id}/metrics", response_model=list[MetricConfigResponse])
 def get_plant_metrics(plant_id: str, db: Session = Depends(get_db)):
     plant = db.get(Plant, plant_id)
     if not plant:
         raise HTTPException(status_code=404, detail="Plant not found")
-    # Return all MetricConfig rows — mobile app filters client-side (RFC §B11)
-    metrics = db.query(MetricConfig).all()
+
+    # Return metrics associated with this plant via plant_metrics; fall back to all metrics
+    associations = db.query(PlantMetric).filter_by(plant_id=plant_id).all()
+    if associations:
+        metric_ids = {a.metric_id for a in associations}
+        metrics = db.query(MetricConfig).filter(MetricConfig.id.in_(metric_ids)).all()
+    else:
+        # Backward-compatible default: return all MetricConfig rows
+        metrics = db.query(MetricConfig).all()
+
     return [
         MetricConfigResponse(
             id=m.id,
@@ -86,6 +115,32 @@ def get_plant_metrics(plant_id: str, db: Session = Depends(get_db)):
         )
         for m in metrics
     ]
+
+
+# B11: POST /api/plants/{plant_id}/metrics
+@router.post("/{plant_id}/metrics", response_model=MetricConfigResponse, status_code=201)
+def associate_plant_metric(plant_id: str, body: _PlantMetricBody, db: Session = Depends(get_db)):
+    plant = db.get(Plant, plant_id)
+    if not plant:
+        raise HTTPException(status_code=404, detail="Plant not found")
+
+    metric = db.get(MetricConfig, body.metric_id)
+    if not metric:
+        raise HTTPException(status_code=404, detail="MetricConfig not found")
+
+    existing = db.get(PlantMetric, (plant_id, body.metric_id))
+    if existing:
+        raise HTTPException(status_code=409, detail="Metric already associated with plant")
+
+    db.add(PlantMetric(plant_id=plant_id, metric_id=body.metric_id))
+    db.commit()
+    return MetricConfigResponse(
+        id=metric.id,
+        label=metric.label,
+        unit=metric.unit,
+        condition_codes=json.loads(metric.condition_codes),
+        sensor_type=metric.sensor_type,
+    )
 
 
 # B11: GET /api/plants/{plant_id}/readings

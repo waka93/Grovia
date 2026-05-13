@@ -1,9 +1,12 @@
 import json
+import logging
 import math
 from datetime import datetime, timezone
 from typing import Callable
 
 from hub.models.models import SensorNode, SensorReading
+
+logger = logging.getLogger(__name__)
 
 
 class MqttSubscriber:
@@ -41,15 +44,78 @@ class MqttSubscriber:
             if node is None:
                 return
 
+            # M17/B1: update last_seen on reading arrival
+            node.last_seen = datetime.now(timezone.utc).replace(tzinfo=None)
+
             exists = (
                 db.query(SensorReading)
                 .filter_by(node_id=node_id, metric_id=metric_id, timestamp=ts)
                 .first()
             )
             if exists:
+                db.commit()  # commit last_seen update
                 return
 
             db.add(SensorReading(node_id=node_id, metric_id=metric_id, value=value, timestamp=ts))
-            db.commit()
+            try:
+                db.commit()
+            except Exception:
+                db.rollback()
+                logger.exception("Failed to commit sensor reading for node=%s metric=%s", node_id, metric_id)
+        finally:
+            db.close()
+
+    def handle_announce(self, topic: str, payload: str) -> None:
+        """B1: Handle announce messages from sensor nodes.
+
+        Topic: grovia/nodes/{node_id}/announce
+        Payload JSON fields: nodeId, metrics (list[str]), actuators (list[str]),
+                             firmware (str), pollingIntervalSeconds (int)
+        """
+        try:
+            data = json.loads(payload)
+        except (json.JSONDecodeError, ValueError):
+            return
+
+        try:
+            node_id = topic.split("/")[2]
+        except IndexError:
+            return
+
+        metrics = data.get("metrics", [])
+        actuators = data.get("actuators", [])
+        firmware = data.get("firmware", None)
+        polling_interval = data.get("pollingIntervalSeconds", 60)
+
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+        db = self.session_factory()
+        try:
+            node = db.get(SensorNode, node_id)
+            if node is not None:
+                # Upsert: update existing node
+                node.last_seen = now
+                node.metrics = json.dumps(metrics)
+                node.actuators = json.dumps(actuators)
+                node.polling_interval_seconds = polling_interval
+                if firmware is not None:
+                    node.firmware = firmware
+            else:
+                # INSERT new node
+                node_name = data.get("nodeId", node_id)
+                db.add(SensorNode(
+                    id=node_id,
+                    name=node_name,
+                    metrics=json.dumps(metrics),
+                    actuators=json.dumps(actuators),
+                    last_seen=now,
+                    polling_interval_seconds=polling_interval,
+                    firmware=firmware,
+                ))
+            try:
+                db.commit()
+            except Exception:
+                db.rollback()
+                logger.exception("Failed to commit announce for node=%s", node_id)
         finally:
             db.close()
