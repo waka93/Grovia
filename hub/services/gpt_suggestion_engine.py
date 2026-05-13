@@ -1,7 +1,7 @@
 import hashlib
 import json
 from datetime import datetime, timedelta, timezone
-from typing import Callable, Optional
+from typing import Callable
 
 from hub.models.models import MetricConfig, SuggestionCache
 
@@ -42,9 +42,8 @@ def _build_prompt(plant_id: str, readings: dict, thresholds: dict) -> str:
 
 
 class GptSuggestionEngine:
-    def __init__(self, api_key: str, db=None, session_factory: Optional[Callable] = None):
+    def __init__(self, api_key: str, session_factory: Callable):
         self._api_key = api_key
-        self._db = db
         self._session_factory = session_factory
 
     def _call_openai(self, prompt: str) -> str:
@@ -67,13 +66,7 @@ class GptSuggestionEngine:
     def get_suggestion(
         self, plant_id: str, readings: dict, thresholds: dict
     ) -> tuple[str, bool]:
-        if self._session_factory is not None:
-            db = self._session_factory()
-            owns_session = True
-        else:
-            db = self._db
-            owns_session = False
-
+        db = self._session_factory()
         try:
             # B6: allowlist metric_ids against registered MetricConfig rows
             valid_metric_ids = {row.id for row in db.query(MetricConfig.id).all()}
@@ -89,7 +82,6 @@ class GptSuggestionEngine:
                     return cached.suggestion, True
 
             prompt = _build_prompt(plant_id, safe_readings, safe_thresholds)
-            # Raises GptTimeoutError or GptServiceUnavailableError — no FastAPI dependency
             suggestion = self._call_openai(prompt)
 
             entry = db.get(SuggestionCache, cache_key)
@@ -101,5 +93,4 @@ class GptSuggestionEngine:
             db.commit()
             return suggestion, False
         finally:
-            if owns_session:
-                db.close()
+            db.close()

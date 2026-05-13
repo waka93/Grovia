@@ -33,7 +33,7 @@ def get_settings(db: Session = Depends(get_db)):
     raw_key = _get(db, "gpt_api_key")
     return SettingsResponse(
         suggestion_mode=_get(db, "suggestion_mode"),
-        gpt_api_key=(raw_key[:4] + "***") if raw_key else None,
+        gpt_api_key=((raw_key[:4] + "***") if len(raw_key) > 4 else "***") if raw_key else None,
         irrigation_cap_seconds=int(_get(db, "irrigation_cap_seconds")),
     )
 
@@ -49,6 +49,6 @@ def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)):
     raw_key = _get(db, "gpt_api_key")
     return SettingsResponse(
         suggestion_mode=_get(db, "suggestion_mode"),
-        gpt_api_key=(raw_key[:4] + "***") if raw_key else None,
+        gpt_api_key=((raw_key[:4] + "***") if len(raw_key) > 4 else "***") if raw_key else None,
         irrigation_cap_seconds=int(_get(db, "irrigation_cap_seconds")),
     )

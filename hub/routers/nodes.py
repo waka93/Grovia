@@ -1,6 +1,6 @@
 import json
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -9,6 +9,8 @@ from hub.models.models import Plant, SensorNode
 from hub.schemas.metric import SensorNodeResponse
 
 router = APIRouter(prefix="/api/nodes", tags=["nodes"])
+
+_NODE_ID_PATTERN = r"^[A-Za-z0-9_-]{1,128}$"
 
 
 class PairBody(BaseModel):
@@ -37,7 +39,11 @@ def list_nodes(db: Session = Depends(get_db)):
 
 
 @router.post("/{node_id}/pair", status_code=204)
-def pair_node(node_id: str, body: PairBody, db: Session = Depends(get_db)):
+def pair_node(
+    node_id: str = Path(..., pattern=_NODE_ID_PATTERN),
+    body: PairBody = ...,
+    db: Session = Depends(get_db),
+):
     plant = db.get(Plant, body.plant_id)
     if not plant:
         raise HTTPException(status_code=404, detail="Plant not found")
@@ -50,7 +56,11 @@ def pair_node(node_id: str, body: PairBody, db: Session = Depends(get_db)):
 
 
 @router.put("/{node_id}/interval", status_code=204)
-def set_interval(node_id: str, body: IntervalBody, db: Session = Depends(get_db)):
+def set_interval(
+    node_id: str = Path(..., pattern=_NODE_ID_PATTERN),
+    body: IntervalBody = ...,
+    db: Session = Depends(get_db),
+):
     node = db.get(SensorNode, node_id)
     if not node:
         raise HTTPException(status_code=404, detail="Node not found")

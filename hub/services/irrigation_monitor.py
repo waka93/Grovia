@@ -41,6 +41,7 @@ class IrrigationMonitor:
         self._last_triggered_lock = threading.Lock()
         self._safety_tasks: dict[str, asyncio.Task] = {}
         self._active_irrigation: set[str] = set()  # nodes with a pending safety-OFF task
+        self._active_lock = threading.Lock()
         self._stop = False
 
     def _get_cap(self, db) -> int:
@@ -100,12 +101,14 @@ class IrrigationMonitor:
                     await asyncio.sleep(cap_secs)
                     self.mqtt.publish(t, json.dumps({"action": "OFF", "durationSeconds": 0}), qos=1)
 
-                self._active_irrigation.add(node_id)
+                with self._active_lock:
+                    self._active_irrigation.add(node_id)
                 self._safety_tasks[node_id] = asyncio.create_task(_send_off())
 
                 def _on_safety_done(t, nid=node_id):
                     self._safety_tasks.pop(nid, None)
-                    self._active_irrigation.discard(nid)
+                    with self._active_lock:
+                        self._active_irrigation.discard(nid)
 
                 self._safety_tasks[node_id].add_done_callback(_on_safety_done)
         finally:
@@ -131,6 +134,11 @@ class IrrigationMonitor:
         with self._last_triggered_lock:
             self._last_triggered.pop(node_id, None)
 
+    def add_active(self, node_id: str) -> None:
+        """Thread-safe: mark node as actively irrigating for graceful-shutdown OFF broadcast."""
+        with self._active_lock:
+            self._active_irrigation.add(node_id)
+
     async def shutdown(self) -> None:
         """B2: Stop the run loop, cancel safety tasks, publish OFF to all recently triggered nodes."""
         self._stop = True
@@ -141,8 +149,9 @@ class IrrigationMonitor:
         self._safety_tasks.clear()
 
         # Send OFF to all nodes with an active safety task (regardless of debounce window)
-        active_snapshot = set(self._active_irrigation)
-        self._active_irrigation.clear()
+        with self._active_lock:
+            active_snapshot = set(self._active_irrigation)
+            self._active_irrigation.clear()
         for node_id in active_snapshot:
             topic = f"grovia/nodes/{node_id}/actuators/{_DEFAULT_ACTUATOR}/command"
             self.mqtt.publish(

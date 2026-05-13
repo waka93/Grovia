@@ -57,6 +57,7 @@ def trigger_irrigation(
     monitor = _monitor_mod.monitor_instance
     if monitor is not None:
         monitor.mark_triggered(node_id)
+        monitor.add_active(node_id)
 
 
 @router.post("/{node_id}/stop", status_code=204)
