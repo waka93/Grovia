@@ -15,8 +15,8 @@ logger = logging.getLogger(__name__)
 
 async def prune_old_readings(session_factory: Callable) -> None:
     """M15: session_factory is injected from main.py."""
+    await asyncio.sleep(5)  # brief startup delay before first prune
     while True:
-        await asyncio.sleep(86400)  # 24 hours
         db = session_factory()
         try:
             cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=30)  # M16
@@ -42,3 +42,4 @@ async def prune_old_readings(session_factory: Callable) -> None:
             db.rollback()
         finally:
             db.close()
+        await asyncio.sleep(86400)  # 24 hours until next prune

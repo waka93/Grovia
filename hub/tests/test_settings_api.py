@@ -5,8 +5,11 @@ def test_get_settings_redacts_gpt_api_key(client):
     client.put("/api/settings", json={"suggestion_mode": "static", "gpt_api_key": "sk-supersecret1234"})
     body = client.get("/api/settings").json()
     assert "sk-supersecret1234" not in str(body)
-    # Redacted value must be present and start with *** (not empty — confirms a key is set)
-    assert body["gpt_api_key"].startswith("***")
+    # RFC §370: return first 4 chars + "***" (e.g. "sk-s***")
+    key = body["gpt_api_key"]
+    assert key is not None
+    assert "***" in key
+    assert key.startswith("sk-s")  # first 4 chars of "sk-supersecret1234"
 
 
 def test_suggestion_mode_persists(client):

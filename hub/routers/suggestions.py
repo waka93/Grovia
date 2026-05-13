@@ -1,10 +1,15 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from hub.db.database import get_db
+from hub.db.database import SessionLocal, get_db
 from hub.models.models import AppSettings, Plant
 from hub.schemas.suggestion import SuggestionRequest, SuggestionResponse
-from hub.services import gpt_suggestion_engine, static_suggestion_engine
+from hub.services import static_suggestion_engine
+from hub.services.gpt_suggestion_engine import (
+    GptServiceUnavailableError,
+    GptSuggestionEngine,
+    GptTimeoutError,
+)
 
 router = APIRouter(prefix="/api/suggestions", tags=["suggestions"])
 
@@ -28,12 +33,13 @@ def get_suggestions(body: SuggestionRequest, db: Session = Depends(get_db)):
         api_key = _get_setting(db, "gpt_api_key")
         if not api_key:
             raise HTTPException(status_code=400, detail="GPT API key not configured. Add an API key in settings.")
-        # M3: engine manages its own session lifecycle via session_factory.
-        # Derive session_factory from db.bind so test overrides are respected.
-        from sqlalchemy.orm import sessionmaker as _sessionmaker
-        _factory = _sessionmaker(bind=db.bind)
-        engine = gpt_suggestion_engine.GptSuggestionEngine(api_key=api_key, session_factory=_factory)
-        suggestion_text, cached = engine.get_suggestion(body.plant_id, readings, thresholds)
+        engine = GptSuggestionEngine(api_key=api_key, session_factory=SessionLocal)
+        try:
+            suggestion_text, cached = engine.get_suggestion(body.plant_id, readings, thresholds)
+        except GptTimeoutError:
+            raise HTTPException(status_code=504, detail="OpenAI request timed out")
+        except GptServiceUnavailableError:
+            raise HTTPException(status_code=502, detail="Suggestion service unavailable")
         return SuggestionResponse(
             suggestions=[{"condition_code": None, "message": suggestion_text, "severity": "ok"}],
             engine="ai",

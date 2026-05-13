@@ -40,6 +40,7 @@ class IrrigationMonitor:
         self._last_triggered: dict[str, datetime] = {}
         self._last_triggered_lock = threading.Lock()
         self._safety_tasks: dict[str, asyncio.Task] = {}
+        self._active_irrigation: set[str] = set()  # nodes with a pending safety-OFF task
         self._stop = False
 
     def _get_cap(self, db) -> int:
@@ -99,11 +100,14 @@ class IrrigationMonitor:
                     await asyncio.sleep(cap_secs)
                     self.mqtt.publish(t, json.dumps({"action": "OFF", "durationSeconds": 0}), qos=1)
 
+                self._active_irrigation.add(node_id)
                 self._safety_tasks[node_id] = asyncio.create_task(_send_off())
-                # m1: remove completed tasks from _safety_tasks automatically
-                self._safety_tasks[node_id].add_done_callback(
-                    lambda t, nid=node_id: self._safety_tasks.pop(nid, None)
-                )
+
+                def _on_safety_done(t, nid=node_id):
+                    self._safety_tasks.pop(nid, None)
+                    self._active_irrigation.discard(nid)
+
+                self._safety_tasks[node_id].add_done_callback(_on_safety_done)
         finally:
             if self._owns_session:
                 db.close()
@@ -136,15 +140,13 @@ class IrrigationMonitor:
             task.cancel()
         self._safety_tasks.clear()
 
-        # Publish OFF to all nodes with an active debounce window
-        now = datetime.now(timezone.utc)
-        with self._last_triggered_lock:
-            triggered_snapshot = list(self._last_triggered.items())
-        for node_id, last_time in triggered_snapshot:
-            if (now - last_time).total_seconds() < _DEBOUNCE_SECONDS:
-                topic = f"grovia/nodes/{node_id}/actuators/{_DEFAULT_ACTUATOR}/command"
-                self.mqtt.publish(
-                    topic,
-                    json.dumps({"action": "OFF", "durationSeconds": 0}),
-                    qos=1,
-                )
+        # Send OFF to all nodes with an active safety task (regardless of debounce window)
+        active_snapshot = set(self._active_irrigation)
+        self._active_irrigation.clear()
+        for node_id in active_snapshot:
+            topic = f"grovia/nodes/{node_id}/actuators/{_DEFAULT_ACTUATOR}/command"
+            self.mqtt.publish(
+                topic,
+                json.dumps({"action": "OFF", "durationSeconds": 0}),
+                qos=1,
+            )

@@ -1,14 +1,14 @@
 import json
-from datetime import datetime, timezone
 
+import hub.mqtt.client as _mqtt_mod
+import hub.services.irrigation_monitor as _monitor_mod
 from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from hub.db.database import get_db
 from hub.models.models import AppSettings, SensorNode
-from hub.mqtt.client import mqtt_client
-from hub.services.irrigation_monitor import _DEFAULT_CAP_SECONDS, monitor_instance
+from hub.services.irrigation_monitor import _DEFAULT_CAP_SECONDS
 
 router = APIRouter(prefix="/api/irrigation", tags=["irrigation"])
 
@@ -16,7 +16,7 @@ _NODE_ID_PATTERN = r"^[A-Za-z0-9_-]{1,128}$"
 
 
 class IrrigationBody(BaseModel):
-    actuator_id: str = Field(default="relay_1", pattern=r"^[A-Za-z0-9_-]+$")  # B7
+    actuator_id: str = Field(default="relay_1", pattern=r"^[A-Za-z0-9_-]+$")
 
 
 def _get_cap(db: Session) -> int:
@@ -25,7 +25,6 @@ def _get_cap(db: Session) -> int:
 
 
 def _validate_actuator(node: SensorNode, actuator_id: str) -> None:
-    """B7: Raise 422 if actuator_id is not in the node's registered actuators."""
     try:
         registered = json.loads(node.actuators)
     except (json.JSONDecodeError, TypeError):
@@ -40,24 +39,24 @@ def trigger_irrigation(
     body: IrrigationBody = ...,
     db: Session = Depends(get_db),
 ):
-    # B3: verify node is registered
     node = db.get(SensorNode, node_id)
     if node is None:
         raise HTTPException(status_code=404, detail="Node not found")
 
-    # B7: validate actuator_id against registered actuators
     _validate_actuator(node, body.actuator_id)
 
     cap = _get_cap(db)
     topic = f"grovia/nodes/{node_id}/actuators/{body.actuator_id}/command"
     payload = json.dumps({"action": "ON", "durationSeconds": cap})
 
-    if mqtt_client is not None:
-        mqtt_client.publish(topic, payload, qos=1)
+    # Access module-level singletons at call time (not at import time — they start as None)
+    client = _mqtt_mod.mqtt_client
+    if client is not None:
+        client.publish(topic, payload, qos=1)
 
-    # Update debounce tracker so automatic monitor respects manual trigger
-    if monitor_instance is not None:
-        monitor_instance.mark_triggered(node_id)
+    monitor = _monitor_mod.monitor_instance
+    if monitor is not None:
+        monitor.mark_triggered(node_id)
 
 
 @router.post("/{node_id}/stop", status_code=204)
@@ -66,20 +65,19 @@ def stop_irrigation(
     body: IrrigationBody = ...,
     db: Session = Depends(get_db),
 ):
-    # B3: verify node is registered
     node = db.get(SensorNode, node_id)
     if node is None:
         raise HTTPException(status_code=404, detail="Node not found")
 
-    # B7: validate actuator_id against registered actuators
     _validate_actuator(node, body.actuator_id)
 
     topic = f"grovia/nodes/{node_id}/actuators/{body.actuator_id}/command"
     payload = json.dumps({"action": "OFF", "durationSeconds": 0})
 
-    if mqtt_client is not None:
-        mqtt_client.publish(topic, payload, qos=1)
+    client = _mqtt_mod.mqtt_client
+    if client is not None:
+        client.publish(topic, payload, qos=1)
 
-    # Clear debounce so monitor can re-trigger when moisture is low again
-    if monitor_instance is not None:
-        monitor_instance.clear_triggered(node_id)
+    monitor = _monitor_mod.monitor_instance
+    if monitor is not None:
+        monitor.clear_triggered(node_id)

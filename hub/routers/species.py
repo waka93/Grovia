@@ -3,10 +3,8 @@ import os
 from collections import OrderedDict
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, Path, Query
 
-from hub.db.database import get_db
 from hub.services.species_client import SpeciesClient
 
 router = APIRouter(prefix="/api/species", tags=["species"])
@@ -46,10 +44,7 @@ def _lru_set(cache: OrderedDict, key: str, value, maxsize: int) -> None:
 
 
 @router.get("/search")
-async def search_species(
-    q: str = Query(..., min_length=1, max_length=200),  # M9
-    db: Session = Depends(get_db),
-):
+async def search_species(q: str = Query(..., min_length=1, max_length=200)):
     async with _cache_lock:
         cached = _lru_get(_search_cache, q)
         if cached is not None:
@@ -64,7 +59,9 @@ async def search_species(
 
 # B12: GET /api/species/{species_id}/conditions
 @router.get("/{species_id}/conditions")
-async def get_species_conditions(species_id: str, db: Session = Depends(get_db)):
+async def get_species_conditions(
+    species_id: str = Path(..., pattern=r"^[A-Za-z0-9_-]{1,128}$"),
+):
     async with _cache_lock:
         cached = _lru_get(_conditions_cache, species_id)
         if cached is not None:

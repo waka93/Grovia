@@ -1,15 +1,15 @@
 from datetime import datetime
 from typing import List, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class MetricConfigCreate(BaseModel):
-    id: str
-    label: str
-    unit: str
+    id: str = Field(..., max_length=128)
+    label: str = Field(..., max_length=128)
+    unit: str = Field(..., max_length=32)
     condition_codes: dict[str, str]
-    sensor_type: str
+    sensor_type: str = Field(..., max_length=64)
 
 
 class MetricConfigResponse(BaseModel):

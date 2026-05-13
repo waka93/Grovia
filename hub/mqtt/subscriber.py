@@ -10,6 +10,11 @@ from hub.models.models import SensorNode, SensorReading
 
 logger = logging.getLogger(__name__)
 
+_MAX_LIST_LEN = 50
+_MAX_ELEM_LEN = 64
+_MAX_FIRMWARE_LEN = 128
+_MAX_NODE_NAME_LEN = 128
+
 
 class MqttSubscriber:
     def __init__(self, session_factory: Callable):
@@ -86,9 +91,6 @@ class MqttSubscriber:
         except IndexError:
             return
 
-        _MAX_LIST_LEN = 50
-        _MAX_ELEM_LEN = 64
-
         def _sanitize_list(lst) -> list:
             if not isinstance(lst, list):
                 return []
@@ -96,7 +98,8 @@ class MqttSubscriber:
 
         metrics = _sanitize_list(data.get("metrics", []))
         actuators = _sanitize_list(data.get("actuators", []))
-        firmware = data.get("firmware", None)
+        raw_firmware = data.get("firmware", None)
+        firmware = str(raw_firmware)[:_MAX_FIRMWARE_LEN] if raw_firmware is not None else None
         polling_interval = data.get("pollingIntervalSeconds", 60)
 
         now = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -119,7 +122,7 @@ class MqttSubscriber:
                     "(Phase 1: unattended; verify this is a trusted device)",
                     node_id,
                 )
-                node_name = data.get("nodeId", node_id)
+                node_name = str(data.get("nodeId", node_id))[:_MAX_NODE_NAME_LEN]
                 db.add(SensorNode(
                     id=node_id,
                     name=node_name,

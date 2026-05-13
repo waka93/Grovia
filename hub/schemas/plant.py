@@ -17,13 +17,13 @@ class MetricThresholdSchema(BaseModel):
 
 
 class PlantCreate(BaseModel):
-    name: str
-    species_id: str
-    species_name: str
-    type_id: str
-    node_id: Optional[str] = None  # B8: optional — plant can exist without a paired node
+    name: str = Field(..., max_length=255)
+    species_id: str = Field(..., max_length=255)
+    species_name: str = Field(..., max_length=255)
+    type_id: str = Field(..., max_length=128)
+    node_id: Optional[str] = Field(default=None, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     thresholds: dict[str, MetricThresholdSchema] = {}
-    photo_url: Optional[str] = None
+    photo_url: Optional[str] = Field(default=None, max_length=1024)
 
 
 class PlantResponse(BaseModel):

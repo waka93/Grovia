@@ -2,6 +2,7 @@ import json
 import uuid
 from datetime import datetime, timezone
 
+import hub.mqtt.client as _mqtt_mod
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -75,17 +76,17 @@ def delete_plant(plant_id: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Plant not found")
     db.delete(plant)
     db.commit()
-    # M3: publish tombstone event
-    from hub.mqtt.client import mqtt_client
-    if mqtt_client is not None:
-        mqtt_client.publish(
+    # M3: publish tombstone event (access singleton at call time — starts as None)
+    client = _mqtt_mod.mqtt_client
+    if client is not None:
+        client.publish(
             "grovia/hub/events/plant_removed",
             json.dumps({"plant_id": plant_id}),
             qos=1,
         )
 
 
-class _PlantMetricBody(BaseModel):
+class AssociateMetricBody(BaseModel):
     metric_id: str
 
 
@@ -96,14 +97,10 @@ def get_plant_metrics(plant_id: str, db: Session = Depends(get_db)):
     if not plant:
         raise HTTPException(status_code=404, detail="Plant not found")
 
-    # Return metrics associated with this plant via plant_metrics; fall back to all metrics
+    # Return only explicitly associated metrics; empty list if none associated yet
     associations = db.query(PlantMetric).filter_by(plant_id=plant_id).all()
-    if associations:
-        metric_ids = {a.metric_id for a in associations}
-        metrics = db.query(MetricConfig).filter(MetricConfig.id.in_(metric_ids)).all()
-    else:
-        # Backward-compatible default: return all MetricConfig rows
-        metrics = db.query(MetricConfig).all()
+    metric_ids = {a.metric_id for a in associations}
+    metrics = db.query(MetricConfig).filter(MetricConfig.id.in_(metric_ids)).all() if metric_ids else []
 
     return [
         MetricConfigResponse(
@@ -119,7 +116,7 @@ def get_plant_metrics(plant_id: str, db: Session = Depends(get_db)):
 
 # B11: POST /api/plants/{plant_id}/metrics
 @router.post("/{plant_id}/metrics", response_model=MetricConfigResponse, status_code=201)
-def associate_plant_metric(plant_id: str, body: _PlantMetricBody, db: Session = Depends(get_db)):
+def associate_plant_metric(plant_id: str, body: AssociateMetricBody, db: Session = Depends(get_db)):
     plant = db.get(Plant, plant_id)
     if not plant:
         raise HTTPException(status_code=404, detail="Plant not found")
