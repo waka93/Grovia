@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/app_settings.dart';
+import 'hub_provider.dart';
 
+/// B13: Returns the current AppSettings from the hub.
 final settingsProvider = FutureProvider<AppSettings>((ref) async {
-  throw UnimplementedError('HubApiClient not wired in this provider stub');
+  final client = await ref.watch(hubApiClientProvider.future);
+  return client.getSettings();
 });

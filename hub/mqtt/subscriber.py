@@ -1,21 +1,25 @@
 import json
+import math
 from datetime import datetime, timezone
+from typing import Callable
 
-from sqlalchemy.orm import Session
-
-from hub.models.models import SensorReading
+from hub.models.models import SensorNode, SensorReading
 
 
 class MqttSubscriber:
-    def __init__(self, db_session: Session):
-        self.db = db_session
+    def __init__(self, session_factory: Callable):
+        self.session_factory = session_factory
 
     def handle_message(self, topic: str, payload: str) -> None:
         try:
             data = json.loads(payload)
-            value = data["value"]
+            value = float(data["value"])
             ts_str = data["timestamp"]
-        except (json.JSONDecodeError, KeyError):
+        except (json.JSONDecodeError, KeyError, ValueError):
+            return
+
+        # B10: reject non-finite values (NaN, Inf)
+        if not math.isfinite(value):
             return
 
         try:
@@ -30,13 +34,22 @@ class MqttSubscriber:
         except (ValueError, AttributeError):
             return
 
-        exists = (
-            self.db.query(SensorReading)
-            .filter_by(node_id=node_id, metric_id=metric_id, timestamp=ts)
-            .first()
-        )
-        if exists:
-            return
+        db = self.session_factory()
+        try:
+            # B9: discard readings from unregistered nodes
+            node = db.get(SensorNode, node_id)
+            if node is None:
+                return
 
-        self.db.add(SensorReading(node_id=node_id, metric_id=metric_id, value=float(value), timestamp=ts))
-        self.db.commit()
+            exists = (
+                db.query(SensorReading)
+                .filter_by(node_id=node_id, metric_id=metric_id, timestamp=ts)
+                .first()
+            )
+            if exists:
+                return
+
+            db.add(SensorReading(node_id=node_id, metric_id=metric_id, value=value, timestamp=ts))
+            db.commit()
+        finally:
+            db.close()

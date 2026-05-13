@@ -48,3 +48,11 @@ def delete_metric(metric_id: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Metric not found")
     db.delete(metric)
     db.commit()
+    # M3: publish tombstone event
+    from hub.mqtt.client import mqtt_client
+    if mqtt_client is not None:
+        mqtt_client.publish(
+            "grovia/hub/events/metric_removed",
+            json.dumps({"metric_id": metric_id}),
+            qos=1,
+        )

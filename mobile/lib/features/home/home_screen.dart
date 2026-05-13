@@ -34,7 +34,6 @@ class HomeScreen extends ConsumerWidget {
       itemBuilder: (ctx, i) {
         final typeId = byType.keys.elementAt(i);
         final typePlants = byType[typeId]!;
-        final typeName = typePlants.first.speciesName.split(' ').last;
         return _TypeCard(
           typeId: typeId,
           typeName: typePlants.first.name.replaceAll(RegExp(r'\s*#\d+$'), ''),

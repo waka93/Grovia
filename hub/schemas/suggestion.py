@@ -1,3 +1,5 @@
+from typing import Optional
+
 from pydantic import BaseModel
 
 
@@ -19,7 +21,7 @@ class SuggestionRequest(BaseModel):
 
 
 class SuggestionItem(BaseModel):
-    condition_code: str
+    condition_code: Optional[str] = None  # M5: Optional — null in AI mode
     message: str
     severity: str
 

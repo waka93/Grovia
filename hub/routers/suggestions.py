@@ -27,7 +27,7 @@ def get_suggestions(body: SuggestionRequest, db: Session = Depends(get_db)):
         engine = gpt_suggestion_engine.GptSuggestionEngine(api_key=api_key, db=db)
         suggestion_text, cached = engine.get_suggestion(body.plant_id, readings, thresholds)
         return SuggestionResponse(
-            suggestions=[{"condition_code": "", "message": suggestion_text, "severity": "ok"}],
+            suggestions=[{"condition_code": None, "message": suggestion_text, "severity": "ok"}],
             engine="ai",
             cached=cached,
         )

@@ -51,8 +51,9 @@ async def test_openplantbook_miss_falls_back_to_trefle():
 
     thresholds = results[0]["thresholds"]
     assert thresholds["soil_moisture"]["source"] == "trefle"
-    # ground_humidity=6 → 6/10*100 = 60%
-    assert thresholds["soil_moisture"]["desired_min"] == pytest.approx(60.0, abs=1)
+    # M10: ground_humidity=6 → pct=60%; tolerance band ±10% → min=50, max=70
+    assert thresholds["soil_moisture"]["desired_min"] == pytest.approx(50.0, abs=1)
+    assert thresholds["soil_moisture"]["desired_max"] == pytest.approx(70.0, abs=1)
 
 
 @pytest.mark.asyncio
@@ -63,8 +64,9 @@ async def test_trefle_scales_are_mapped_to_real_units():
         results = await client.search("tomato")
 
     thresholds = results[0]["thresholds"]
-    # light=8 → 8/10*100000 = 80000 lux
-    assert thresholds["light"]["desired_max"] == pytest.approx(80000, rel=0.05)
+    # M10: light=8 → lux=80000; tolerance band ±10000 → min=70000, max=90000
+    assert thresholds["light"]["desired_min"] == pytest.approx(70000, rel=0.05)
+    assert thresholds["light"]["desired_max"] == pytest.approx(90000, rel=0.05)
     # temperature is direct °C
     assert thresholds["temperature"]["desired_min"] == 10
 

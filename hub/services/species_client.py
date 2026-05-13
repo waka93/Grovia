@@ -33,6 +33,20 @@ class SpeciesClient:
             except Exception:
                 return None
 
+    async def _fetch_openplantbook_by_id(self, species_id: str) -> dict | None:
+        if not self.openplantbook_token:
+            return None
+        async with httpx.AsyncClient() as client:
+            try:
+                r = await client.get(
+                    f"https://open.plantbook.io/api/v1/plant/detail/{species_id}/",
+                    headers={"Authorization": f"Token {self.openplantbook_token}"},
+                    timeout=10,
+                )
+                return r.json() if r.status_code == 200 else None
+            except Exception:
+                return None
+
     async def _fetch_trefle(self, query: str) -> dict | None:
         if not self.trefle_token:
             return None
@@ -47,6 +61,22 @@ class SpeciesClient:
                     return None
                 data = r.json().get("data", [])
                 return data[0] if data else None
+            except Exception:
+                return None
+
+    async def _fetch_trefle_by_id(self, species_id: str) -> dict | None:
+        if not self.trefle_token:
+            return None
+        async with httpx.AsyncClient() as client:
+            try:
+                r = await client.get(
+                    f"https://trefle.io/api/v1/plants/{species_id}",
+                    params={"token": self.trefle_token},
+                    timeout=10,
+                )
+                if r.status_code != 200:
+                    return None
+                return r.json().get("data")
             except Exception:
                 return None
 
@@ -78,10 +108,14 @@ class SpeciesClient:
         thresholds = {}
         gh = data.get("ground_humidity")
         if gh is not None:
-            pct = gh / 10 * 100
+            # M10: apply ±10% tolerance band for point-value metrics
+            raw_pct = gh / 10 * 100
+            pct = round(raw_pct, 1)
+            desired_min = round(max(0.0, pct - 10.0), 1)
+            desired_max = round(min(100.0, pct + 10.0), 1)
             thresholds["soil_moisture"] = {
-                "desired_min": round(pct, 1),
-                "desired_max": round(pct, 1),
+                "desired_min": desired_min,
+                "desired_max": desired_max,
                 "source": "trefle",
             }
         min_t = (data.get("minimum_temperature") or {}).get("deg_c")
@@ -94,10 +128,14 @@ class SpeciesClient:
             }
         light = data.get("light")
         if light is not None:
-            lux = light / 10 * 100000
+            # M10: apply ±10% tolerance band for point-value light metric
+            raw_lux = light / 10 * 100000
+            lux = round(raw_lux, 1)
+            desired_min = round(max(0.0, lux - 10000.0), 1)
+            desired_max = round(min(100000.0, lux + 10000.0), 1)
             thresholds["light"] = {
-                "desired_min": round(lux, 1),
-                "desired_max": round(lux, 1),
+                "desired_min": desired_min,
+                "desired_max": desired_max,
                 "source": "trefle",
             }
         ph_min = data.get("ph_minimum")
@@ -126,3 +164,21 @@ class SpeciesClient:
             return [{"thresholds": self._map_trefle(trefle_data)}]
 
         return []
+
+    async def get_conditions(self, species_id: str) -> dict:
+        """B12: Return threshold dict for a specific species ID."""
+        try:
+            ob_data = await self._fetch_openplantbook_by_id(species_id)
+        except Exception:
+            ob_data = None
+        if ob_data:
+            return self._map_openplantbook(ob_data)
+
+        try:
+            trefle_data = await self._fetch_trefle_by_id(species_id)
+        except Exception:
+            trefle_data = None
+        if trefle_data:
+            return self._map_trefle(trefle_data)
+
+        return {}

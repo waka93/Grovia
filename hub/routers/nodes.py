@@ -1,7 +1,7 @@
 import json
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from hub.db.database import get_db
@@ -15,7 +15,7 @@ class PairBody(BaseModel):
 
 
 class IntervalBody(BaseModel):
-    seconds: int
+    seconds: int = Field(ge=10, le=600)  # M9
 
 
 @router.get("", response_model=list[dict])
@@ -38,6 +38,10 @@ def pair_node(node_id: str, body: PairBody, db: Session = Depends(get_db)):
     plant = db.get(Plant, body.plant_id)
     if not plant:
         raise HTTPException(status_code=404, detail="Plant not found")
+    # B8: verify the sensor node is registered before pairing
+    node = db.get(SensorNode, node_id)
+    if node is None:
+        raise HTTPException(status_code=404, detail="Node not found")
     plant.node_id = node_id
     db.commit()
 

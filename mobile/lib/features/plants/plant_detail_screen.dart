@@ -4,22 +4,30 @@ import '../../core/models/metric_config.dart';
 import '../../core/models/plant.dart';
 import '../../core/models/sensor_reading.dart';
 import '../../core/models/suggestion.dart';
+import '../../core/providers/hub_provider.dart';
 import '../../core/providers/metric_provider.dart';
 import '../../core/providers/plant_provider.dart';
 import '../../core/providers/reading_provider.dart';
 import '../../core/providers/suggestion_provider.dart';
 
-class PlantDetailScreen extends ConsumerWidget {
+class PlantDetailScreen extends ConsumerStatefulWidget {
   final String plantId;
 
   const PlantDetailScreen({super.key, required this.plantId});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final plantAsync = ref.watch(singlePlantProvider(plantId));
-    final metricsAsync = ref.watch(plantMetricsProvider(plantId));
-    final readingsAsync = ref.watch(plantReadingsProvider(plantId));
-    final suggestionsAsync = ref.watch(suggestionProvider(plantId));
+  ConsumerState<PlantDetailScreen> createState() => _PlantDetailScreenState();
+}
+
+class _PlantDetailScreenState extends ConsumerState<PlantDetailScreen> {
+  bool _irrigating = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final plantAsync = ref.watch(singlePlantProvider(widget.plantId));
+    final metricsAsync = ref.watch(plantMetricsProvider(widget.plantId));
+    final readingsAsync = ref.watch(plantReadingsProvider(widget.plantId));
+    final suggestionsAsync = ref.watch(suggestionProvider(widget.plantId));
 
     return Scaffold(
       appBar: AppBar(
@@ -47,9 +55,41 @@ class PlantDetailScreen extends ConsumerWidget {
             loading: () => const SizedBox.shrink(),
             error: (e, _) => Text('Error: $e'),
           ),
+          // M7: Show irrigation override button only when plant has a paired node
+          plantAsync.maybeWhen(
+            data: (plant) => plant.nodeId.isNotEmpty
+                ? _IrrigationButton(
+                    plant: plant,
+                    irrigating: _irrigating,
+                    onTap: () => _onStartWatering(plant),
+                  )
+                : const SizedBox.shrink(),
+            orElse: () => const SizedBox.shrink(),
+          ),
         ],
       ),
     );
+  }
+
+  Future<void> _onStartWatering(Plant plant) async {
+    setState(() => _irrigating = true);
+    try {
+      final client = await ref.read(hubApiClientProvider.future);
+      await client.triggerIrrigation(plant.nodeId);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Watering started')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to start watering: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _irrigating = false);
+    }
   }
 }
 
@@ -116,6 +156,43 @@ class _SuggestionsSection extends StatelessWidget {
       children: suggestions
           .map((s) => Card(child: Padding(padding: const EdgeInsets.all(12), child: Text(s.text))))
           .toList(),
+    );
+  }
+}
+
+/// M7: Irrigation override button — only shown when plant has a paired node.
+class _IrrigationButton extends StatelessWidget {
+  final Plant plant;
+  final bool irrigating;
+  final VoidCallback onTap;
+
+  const _IrrigationButton({
+    required this.plant,
+    required this.irrigating,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: ElevatedButton(
+        onPressed: irrigating ? null : onTap,
+        child: irrigating
+            ? const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  SizedBox(width: 8),
+                  Text('Starting...'),
+                ],
+              )
+            : const Text('Start Watering'),
+      ),
     );
   }
 }

@@ -1,7 +1,8 @@
+import asyncio
 import json
+import logging
 from datetime import datetime, timedelta, timezone
-
-from sqlalchemy.orm import Session
+from typing import Callable
 
 from hub.models.models import AppSettings, Plant, SensorReading
 
@@ -10,60 +11,118 @@ _DEBOUNCE_SECONDS = 600
 _DEFAULT_ACTUATOR = "relay_1"
 _DEFAULT_CAP_SECONDS = 300
 
+logger = logging.getLogger(__name__)
+
+# Module-level singleton set by main.py at startup (used by B3 irrigation router)
+monitor_instance: "IrrigationMonitor | None" = None
+
 
 class IrrigationMonitor:
-    def __init__(self, db_session: Session, mqtt_client):
-        self.db = db_session
+    def __init__(self, mqtt_client, session_factory: Callable | None = None, db_session=None):
+        """Accept either session_factory (production) or db_session (tests/legacy).
+
+        When db_session is supplied the monitor borrows the existing session and
+        never closes it (the caller owns the lifecycle).  When session_factory is
+        supplied the monitor creates and closes its own session on each cycle.
+        """
+        if session_factory is not None:
+            self._session_factory = session_factory
+            self._owns_session = True
+        elif db_session is not None:
+            # Borrow the caller's session; do NOT close it after each cycle.
+            _sess = db_session
+            self._session_factory = lambda: _sess
+            self._owns_session = False
+        else:
+            raise ValueError("Either session_factory or db_session must be provided")
         self.mqtt = mqtt_client
         self._last_triggered: dict[str, datetime] = {}
+        self._safety_tasks: dict[str, asyncio.Task] = {}
+        self._stop = False
 
-    def _get_cap(self) -> int:
-        row = self.db.get(AppSettings, "irrigation_cap_seconds")
+    def _get_cap(self, db) -> int:
+        row = db.get(AppSettings, "irrigation_cap_seconds")
         return int(row.value) if row else _DEFAULT_CAP_SECONDS
 
     async def check_once(self) -> None:
-        now = datetime.now(timezone.utc)
-        cap = self._get_cap()
+        db = self._session_factory()
+        try:
+            now = datetime.now(timezone.utc)
+            cap = self._get_cap(db)
 
-        for plant in self.db.query(Plant).all():
-            thresholds = json.loads(plant.thresholds)
-            if "soil_moisture" not in thresholds:
-                continue
-            threshold = thresholds["soil_moisture"]
-            min_val = threshold["desired_min"]
+            for plant in db.query(Plant).all():
+                thresholds = json.loads(plant.thresholds)
+                if "soil_moisture" not in thresholds:
+                    continue
+                threshold = thresholds["soil_moisture"]
+                min_val = threshold["desired_min"]
 
-            reading = (
-                self.db.query(SensorReading)
-                .filter_by(node_id=plant.node_id, metric_id="soil_moisture")
-                .order_by(SensorReading.timestamp.desc())
-                .first()
-            )
-            if not reading:
-                continue
+                reading = (
+                    db.query(SensorReading)
+                    .filter_by(node_id=plant.node_id, metric_id="soil_moisture")
+                    .order_by(SensorReading.timestamp.desc())
+                    .first()
+                )
+                if not reading:
+                    continue
 
-            ts = reading.timestamp
-            if ts.tzinfo is None:
-                ts = ts.replace(tzinfo=timezone.utc)
-            if (now - ts).total_seconds() > _STALE_THRESHOLD_SECONDS:
-                continue
+                ts = reading.timestamp
+                if ts.tzinfo is None:
+                    ts = ts.replace(tzinfo=timezone.utc)
+                if (now - ts).total_seconds() > _STALE_THRESHOLD_SECONDS:
+                    continue
 
-            if reading.value >= min_val:
-                continue
+                if reading.value >= min_val:
+                    continue
 
-            last = self._last_triggered.get(plant.node_id)
-            if last and (now - last).total_seconds() < _DEBOUNCE_SECONDS:
-                continue
+                last = self._last_triggered.get(plant.node_id)
+                if last and (now - last).total_seconds() < _DEBOUNCE_SECONDS:
+                    continue
 
-            topic = f"grovia/nodes/{plant.node_id}/actuators/{_DEFAULT_ACTUATOR}/command"
-            payload = json.dumps({"action": "ON", "durationSeconds": cap})
-            self.mqtt.publish(topic, payload)
-            self._last_triggered[plant.node_id] = now
+                node_id = plant.node_id
+                topic = f"grovia/nodes/{node_id}/actuators/{_DEFAULT_ACTUATOR}/command"
+                payload = json.dumps({"action": "ON", "durationSeconds": cap})
+                self.mqtt.publish(topic, payload, qos=1)
+                self._last_triggered[node_id] = now
+
+                # B5: cancel any pending safety-OFF task, schedule a new one
+                if node_id in self._safety_tasks:
+                    self._safety_tasks[node_id].cancel()
+
+                async def _send_off(nid=node_id, cap_secs=cap, t=topic):
+                    await asyncio.sleep(cap_secs)
+                    self.mqtt.publish(t, json.dumps({"action": "OFF", "durationSeconds": 0}), qos=1)
+
+                self._safety_tasks[node_id] = asyncio.create_task(_send_off())
+        finally:
+            if self._owns_session:
+                db.close()
 
     async def run(self) -> None:
-        import asyncio
-        while True:
+        while not self._stop:
             try:
                 await self.check_once()
-            except Exception:
-                pass
+            except Exception as e:
+                # B4: log instead of swallowing
+                logger.exception("IrrigationMonitor cycle failed: %s", e)
             await asyncio.sleep(30)
+
+    async def shutdown(self) -> None:
+        """B2: Stop the run loop, cancel safety tasks, publish OFF to all recently triggered nodes."""
+        self._stop = True
+
+        # Cancel all pending safety-OFF tasks
+        for task in self._safety_tasks.values():
+            task.cancel()
+        self._safety_tasks.clear()
+
+        # Publish OFF to all nodes with an active debounce window
+        now = datetime.now(timezone.utc)
+        for node_id, last_time in list(self._last_triggered.items()):
+            if (now - last_time).total_seconds() < _DEBOUNCE_SECONDS:
+                topic = f"grovia/nodes/{node_id}/actuators/{_DEFAULT_ACTUATOR}/command"
+                self.mqtt.publish(
+                    topic,
+                    json.dumps({"action": "OFF", "durationSeconds": 0}),
+                    qos=1,
+                )

@@ -48,10 +48,20 @@ def test_add_plant_with_missing_required_field_returns_422(client):
     assert client.post("/api/plants", json=payload).status_code == 422
 
 
-def test_add_plant_with_negative_threshold_returns_422(client):
+def test_add_plant_with_negative_threshold_is_valid(client):
+    """M8: Negative desired_min is now valid (e.g. temperature in °C can be negative)."""
     payload = {
         **VALID_PLANT,
-        "thresholds": {"soil_moisture": {"desired_min": -5.0, "desired_max": 70.0, "source": "manual"}},
+        "thresholds": {"temperature": {"desired_min": -5.0, "desired_max": 10.0, "source": "manual"}},
+    }
+    assert client.post("/api/plants", json=payload).status_code == 201
+
+
+def test_add_plant_where_max_lt_min_returns_422(client):
+    """M8: desired_max < desired_min must be rejected."""
+    payload = {
+        **VALID_PLANT,
+        "thresholds": {"soil_moisture": {"desired_min": 70.0, "desired_max": 40.0, "source": "manual"}},
     }
     assert client.post("/api/plants", json=payload).status_code == 422
 

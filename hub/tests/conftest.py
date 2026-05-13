@@ -1,3 +1,5 @@
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
@@ -7,6 +9,9 @@ from sqlalchemy.pool import StaticPool
 import hub.models.models  # noqa: F401 — registers all ORM models on Base before create_all
 from hub.main import app
 from hub.db.database import Base, get_db
+
+# Disable MQTT/mDNS network connections during tests
+os.environ.setdefault("GROVIA_TESTING", "1")
 
 
 @pytest.fixture(scope="function")

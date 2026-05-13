@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/app_settings.dart';
+import '../../core/providers/hub_provider.dart';
 import '../../core/providers/settings_provider.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -13,6 +14,16 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   SuggestionMode? _mode;
   String? _apiKeyError;
+
+  // mn2: controller for GPT API key input
+  final _apiKeyController = TextEditingController();
+  bool _savingApiKey = false;
+
+  @override
+  void dispose() {
+    _apiKeyController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,6 +62,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const SizedBox(height: 12),
             Text(_apiKeyError!, style: const TextStyle(color: Colors.red)),
           ],
+          // mn2: GPT API key password field
+          const SizedBox(height: 24),
+          Text('GPT API Key', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _apiKeyController,
+            obscureText: true,
+            decoration: InputDecoration(
+              hintText: settings.gptApiKeyConfigured ? '(key already set — enter to replace)' : 'sk-...',
+              border: const OutlineInputBorder(),
+              suffixIcon: _savingApiKey
+                  ? const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                    )
+                  : null,
+            ),
+            onSubmitted: (_) => _saveApiKey(),
+          ),
+          const SizedBox(height: 8),
+          ElevatedButton(
+            onPressed: _savingApiKey ? null : _saveApiKey,
+            child: const Text('Save API Key'),
+          ),
         ],
       ),
     );
@@ -74,6 +109,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         _mode = SuggestionMode.static;
         _apiKeyError = null;
       });
+    }
+  }
+
+  /// mn2: Submits the GPT API key to the hub via PUT /api/settings.
+  Future<void> _saveApiKey() async {
+    final key = _apiKeyController.text.trim();
+    if (key.isEmpty) return;
+
+    setState(() => _savingApiKey = true);
+    try {
+      final client = await ref.read(hubApiClientProvider.future);
+      await client.updateSettings({'gpt_api_key': key});
+      // Invalidate settings cache so gptApiKeyConfigured updates
+      ref.invalidate(settingsProvider);
+      _apiKeyController.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('API key saved successfully')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to save API key: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingApiKey = false);
     }
   }
 }
