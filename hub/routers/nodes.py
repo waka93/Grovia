@@ -16,7 +16,7 @@ _NODE_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 
 
 class PairBody(BaseModel):
-    plant_id: str = Field(..., max_length=255)
+    plant_id: str = Field(..., max_length=255, pattern=r"^[A-Za-z0-9_-]{1,255}$")
 
 
 class IntervalBody(BaseModel):

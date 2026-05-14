@@ -69,7 +69,7 @@ class SuggestionRequest(BaseModel):
 
 
 class SuggestionItem(BaseModel):
-    condition_code: Optional[str] = None  # M5: Optional — null in AI mode
+    condition_code: Optional[str] = Field(default=None, max_length=128)  # M5: Optional — null in AI mode
     message: str = Field(..., max_length=8192)
     severity: Literal["ok", "low", "high"]
 

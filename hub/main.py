@@ -31,7 +31,7 @@ from hub.mqtt.subscriber import MqttSubscriber
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
-# B14: Custom access-log filter to suppress request-body logging for PUT /api/settings
+# B14: Custom access-log filter to suppress the access-log entry for PUT /api/settings
 # ---------------------------------------------------------------------------
 
 class _SettingsBodyFilter(logging.Filter):
@@ -83,7 +83,7 @@ async def lifespan(app: FastAPI):
     except ValueError:
         raise RuntimeError("MQTT_BROKER_PORT must be an integer")
 
-    client = mqtt.Client()
+    client = mqtt.Client(callback_api_version=mqtt.CallbackAPIVersion.VERSION2)
     mqtt_singleton.mqtt_client = client  # expose singleton for routers
 
     try:
@@ -123,7 +123,11 @@ async def lifespan(app: FastAPI):
     # M13: pass db_factory so advertiser can load/create a stable hub UUID
     advertiser = MdnsAdvertiser(port=8080, db_factory=SessionLocal, mqtt_port=broker_port)
     loop = asyncio.get_running_loop()
-    await loop.run_in_executor(None, advertiser.start)
+    try:
+        await loop.run_in_executor(None, advertiser.start)
+    except Exception as exc:
+        logger.warning("mDNS advertisement failed — hub accessible by IP only: %s", exc)
+        advertiser = None
 
     # --- 30-day pruner (M2, M15: inject SessionLocal) ---
     pruner_task = asyncio.create_task(prune_old_readings(SessionLocal))
@@ -145,10 +149,11 @@ async def lifespan(app: FastAPI):
     await monitor.shutdown()
 
     # Stop mDNS advertisement
-    try:
-        await asyncio.get_running_loop().run_in_executor(None, advertiser.stop)
-    except Exception:
-        logger.exception("Error stopping mDNS advertiser")
+    if advertiser is not None:
+        try:
+            await asyncio.get_running_loop().run_in_executor(None, advertiser.stop)
+        except Exception:
+            logger.exception("Error stopping mDNS advertiser")
 
     # Disconnect MQTT
     client.loop_stop()

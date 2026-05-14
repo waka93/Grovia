@@ -27,7 +27,7 @@ class MqttSubscriber:
             data = json.loads(payload)
             value = float(data["value"])
             ts_str = data["timestamp"]
-        except (json.JSONDecodeError, KeyError, ValueError):
+        except (json.JSONDecodeError, KeyError, ValueError, TypeError):
             return
 
         # B10: reject non-finite values (NaN, Inf)
@@ -89,6 +89,9 @@ class MqttSubscriber:
         try:
             data = json.loads(payload)
         except (json.JSONDecodeError, ValueError):
+            return
+
+        if not isinstance(data, dict):
             return
 
         try:
