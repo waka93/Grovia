@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 import hub.mqtt.client as _mqtt_mod
 from fastapi import APIRouter, Depends, HTTPException, Path
+from sqlalchemy.exc import IntegrityError
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -130,7 +131,11 @@ def associate_plant_metric(plant_id: str = Path(..., max_length=255, pattern=r"^
         raise HTTPException(status_code=409, detail="Metric already associated with plant")
 
     db.add(PlantMetric(plant_id=plant_id, metric_id=body.metric_id))
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Metric already associated with plant")
     return MetricConfigResponse(
         id=metric.id,
         label=metric.label,

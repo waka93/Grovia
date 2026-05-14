@@ -2,8 +2,11 @@
 included in TXT records so Flutter can detect hub identity changes.
 """
 
+import logging
 import socket
 import uuid as _uuid_module
+
+logger = logging.getLogger(__name__)
 
 from zeroconf import ServiceInfo, Zeroconf
 
@@ -61,8 +64,8 @@ class MdnsAdvertiser:
         if self._db_factory is not None:
             try:
                 hub_uuid = _get_or_create_hub_uuid(self._db_factory)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Failed to resolve hub UUID: %s", exc, exc_info=True)
 
         self._zeroconf = Zeroconf()
         self._info = ServiceInfo(

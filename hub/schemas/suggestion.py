@@ -1,5 +1,6 @@
 import math
 import re
+from datetime import datetime
 from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -9,7 +10,7 @@ _METRIC_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
 class ReadingInput(BaseModel):
     value: float
-    timestamp: str
+    timestamp: str = Field(..., max_length=64)
 
     @field_validator("value")
     @classmethod
@@ -18,11 +19,20 @@ class ReadingInput(BaseModel):
             raise ValueError("value must be a finite number")
         return v
 
+    @field_validator("timestamp")
+    @classmethod
+    def timestamp_must_be_iso8601(cls, v: str) -> str:
+        try:
+            datetime.fromisoformat(v.replace("Z", "+00:00"))
+        except (ValueError, AttributeError):
+            raise ValueError("timestamp must be a valid ISO-8601 datetime string")
+        return v
+
 
 class ThresholdInput(BaseModel):
     min: float
     max: float
-    unit: str
+    unit: str = Field(..., max_length=64)
 
     @field_validator("min", "max")
     @classmethod
@@ -31,9 +41,15 @@ class ThresholdInput(BaseModel):
             raise ValueError("threshold values must be finite numbers")
         return v
 
+    @model_validator(mode="after")
+    def max_must_be_gte_min(self) -> "ThresholdInput":
+        if self.max < self.min:
+            raise ValueError("max must be >= min")
+        return self
+
 
 class SuggestionRequest(BaseModel):
-    plant_id: str = Field(..., max_length=255)
+    plant_id: str = Field(..., max_length=255, pattern=r"^[A-Za-z0-9_-]{1,255}$")
     readings: dict[str, ReadingInput] = Field(default={}, max_length=50)
     thresholds: dict[str, ThresholdInput] = Field(default={}, max_length=50)
 

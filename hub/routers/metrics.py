@@ -2,6 +2,7 @@ import json
 
 import hub.mqtt.client as _mqtt_mod
 from fastapi import APIRouter, Depends, HTTPException, Path
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from hub.db.database import get_db
@@ -38,7 +39,11 @@ def create_metric(body: MetricConfigCreate, db: Session = Depends(get_db)):
         sensor_type=body.sensor_type,
     )
     db.add(metric)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Metric config already exists")
     return _to_response(metric)
 
 

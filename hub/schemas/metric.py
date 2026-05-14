@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class MetricConfigCreate(BaseModel):
@@ -9,6 +9,23 @@ class MetricConfigCreate(BaseModel):
     unit: str = Field(..., max_length=32)
     condition_codes: dict[str, str] = Field(..., max_length=20)
     sensor_type: str = Field(..., max_length=64)
+
+    @field_validator("label", "unit", "sensor_type")
+    @classmethod
+    def no_control_chars(cls, v: str) -> str:
+        if any(ord(c) < 32 for c in v):
+            raise ValueError("must not contain control characters")
+        return v
+
+    @field_validator("condition_codes")
+    @classmethod
+    def validate_condition_code_lengths(cls, v: dict) -> dict:
+        for key, value in v.items():
+            if len(key) > 64:
+                raise ValueError(f"condition_codes key {key!r} exceeds 64 characters")
+            if len(value) > 128:
+                raise ValueError(f"condition_codes value for {key!r} exceeds 128 characters")
+        return v
 
 
 class MetricConfigResponse(BaseModel):

@@ -13,7 +13,7 @@ from hub.services.gpt_suggestion_engine import (
 
 router = APIRouter(prefix="/api/suggestions", tags=["suggestions"])
 
-_engine_cache: dict[str, "GptSuggestionEngine"] = {}
+_cached_engine: "tuple[str, GptSuggestionEngine] | None" = None
 
 
 def _get_setting(db: Session, key: str, default: str = "") -> str:
@@ -35,9 +35,10 @@ def get_suggestions(body: SuggestionRequest, db: Session = Depends(get_db)):
         api_key = _get_setting(db, "gpt_api_key")
         if not api_key:
             raise HTTPException(status_code=400, detail="GPT API key not configured. Add an API key in settings.")
-        if api_key not in _engine_cache:
-            _engine_cache[api_key] = GptSuggestionEngine(api_key=api_key, session_factory=SessionLocal)
-        engine = _engine_cache[api_key]
+        global _cached_engine
+        if _cached_engine is None or _cached_engine[0] != api_key:
+            _cached_engine = (api_key, GptSuggestionEngine(api_key=api_key, session_factory=SessionLocal))
+        engine = _cached_engine[1]
         try:
             suggestion_text, cached = engine.get_suggestion(body.plant_id, readings, thresholds)
         except GptTimeoutError:

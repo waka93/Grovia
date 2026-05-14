@@ -78,12 +78,21 @@ async def lifespan(app: FastAPI):
 
     # --- MQTT client setup (B1) ---
     broker_host = os.getenv("MQTT_BROKER_HOST", "localhost")
-    broker_port = int(os.getenv("MQTT_BROKER_PORT", "1883"))
+    try:
+        broker_port = int(os.getenv("MQTT_BROKER_PORT", "1883"))
+    except ValueError:
+        raise RuntimeError("MQTT_BROKER_PORT must be an integer")
 
     client = mqtt.Client()
     mqtt_singleton.mqtt_client = client  # expose singleton for routers
 
-    client.connect(broker_host, broker_port)
+    try:
+        client.connect(broker_host, broker_port)
+    except OSError as exc:
+        logger.critical(
+            "MQTT broker unreachable at %s:%s — sensor readings will not be received: %s",
+            broker_host, broker_port, exc,
+        )
     client.loop_start()
 
     # Wire MqttSubscriber (B7: uses session_factory, not a shared Session)
