@@ -1,3 +1,4 @@
+import math
 import re
 from datetime import datetime
 from typing import Optional
@@ -12,6 +13,13 @@ class MetricThresholdSchema(BaseModel):
     desired_max: float
     source: str
 
+    @field_validator("desired_min", "desired_max")
+    @classmethod
+    def must_be_finite(cls, v: float) -> float:
+        if not math.isfinite(v):
+            raise ValueError("threshold values must be finite numbers")
+        return v
+
     @model_validator(mode="after")
     def max_must_be_gte_min(self) -> "MetricThresholdSchema":
         if self.desired_max < self.desired_min:
@@ -24,11 +32,11 @@ class PlantCreate(BaseModel):
     species_id: str = Field(..., max_length=255)
     species_name: str = Field(..., max_length=255)
     type_id: str = Field(..., max_length=128)
-    node_id: Optional[str] = Field(default=None, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    node_id: Optional[str] = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_-]{1,64}$")
     thresholds: dict[str, MetricThresholdSchema] = Field(default={}, max_length=50)
     photo_url: Optional[str] = Field(default=None, max_length=1024)
 
-    @field_validator("name", "species_name", mode="before")
+    @field_validator("name", "species_name", "species_id", "type_id", mode="before")
     @classmethod
     def no_control_chars(cls, v: str) -> str:
         if any(ord(c) < 32 for c in str(v)):

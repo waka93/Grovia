@@ -106,8 +106,7 @@ class GptSuggestionEngine:
             db.commit()
             return suggestion, False
         except Exception:
-            if _owns_session:
-                db.rollback()
+            db.rollback()
             raise
         finally:
             if _owns_session:
