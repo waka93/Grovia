@@ -1,6 +1,9 @@
+import re
 from datetime import datetime
 
 from pydantic import BaseModel, Field, field_validator
+
+_CONDITION_CODE_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 class MetricConfigCreate(BaseModel):
@@ -21,10 +24,12 @@ class MetricConfigCreate(BaseModel):
     @classmethod
     def validate_condition_code_lengths(cls, v: dict) -> dict:
         for key, value in v.items():
-            if len(key) > 64:
-                raise ValueError(f"condition_codes key {key!r} exceeds 64 characters")
+            if not _CONDITION_CODE_KEY_RE.match(key):
+                raise ValueError(f"condition_codes key {key!r} must match [A-Za-z0-9_-]{{1,64}}")
             if len(value) > 128:
                 raise ValueError(f"condition_codes value for {key!r} exceeds 128 characters")
+            if any(ord(c) < 32 for c in value):
+                raise ValueError(f"condition_codes value for {key!r} must not contain control characters")
         return v
 
 

@@ -68,15 +68,20 @@ class MdnsAdvertiser:
                 logger.warning("Failed to resolve hub UUID: %s", exc, exc_info=True)
 
         self._zeroconf = Zeroconf()
-        self._info = ServiceInfo(
-            "_planthub._tcp.local.",
-            "Grovia Hub._planthub._tcp.local.",
-            addresses=[socket.inet_aton(_get_lan_ip())],
-            port=self.port,
-            # M13: include hub_uuid + mqtt_port in TXT record so Flutter can use both
-            properties={"version": "1", "api": "/api", "hub_uuid": hub_uuid, "mqtt_port": str(self._mqtt_port)},
-        )
-        self._zeroconf.register_service(self._info)
+        try:
+            self._info = ServiceInfo(
+                "_planthub._tcp.local.",
+                "Grovia Hub._planthub._tcp.local.",
+                addresses=[socket.inet_aton(_get_lan_ip())],
+                port=self.port,
+                # M13: include hub_uuid + mqtt_port in TXT record so Flutter can use both
+                properties={"version": "1", "api": "/api", "hub_uuid": hub_uuid, "mqtt_port": str(self._mqtt_port)},
+            )
+            self._zeroconf.register_service(self._info)
+        except Exception:
+            self._zeroconf.close()
+            self._zeroconf = None
+            raise
 
     def stop(self) -> None:
         if self._zeroconf and self._info:

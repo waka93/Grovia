@@ -47,6 +47,8 @@ def init_db():
     # M1: use the parsed path for directory creation and chmod
     if _actual_db_path is not None:
         os.makedirs(_actual_db_path.parent, exist_ok=True)
+        # ADR-005: restrict directory so WAL/SHM companion files are inaccessible to other users
+        os.chmod(_actual_db_path.parent, 0o700)
     with engine.connect() as conn:
         conn.execute(text("PRAGMA journal_mode=WAL"))
         conn.execute(text("PRAGMA foreign_keys = ON"))
