@@ -136,7 +136,8 @@ class MqttSubscriber:
                     "(Phase 1: unattended; verify this is a trusted device)",
                     node_id,
                 )
-                node_name = str(data.get("nodeId", node_id))[:_MAX_NODE_NAME_LEN]
+                raw_name = str(data.get("nodeId", node_id))[:_MAX_NODE_NAME_LEN]
+                node_name = raw_name if _TOPIC_ID_RE.match(raw_name) else node_id
                 db.add(SensorNode(
                     id=node_id,
                     name=node_name,

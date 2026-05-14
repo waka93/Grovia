@@ -61,7 +61,7 @@ def trigger_irrigation(
     monitor = _monitor_mod.monitor_instance
     if monitor is not None:
         monitor.mark_triggered(node_id)
-        monitor.add_active(node_id)
+        monitor.add_active(node_id, body.actuator_id)
         monitor.schedule_safety_off(node_id, body.actuator_id, cap)
 
 

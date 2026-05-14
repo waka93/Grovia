@@ -47,7 +47,7 @@ class IrrigationMonitor:
         self._last_triggered: dict[str, datetime] = {}
         self._last_triggered_lock = threading.Lock()
         self._safety_tasks: dict[str, asyncio.Task] = {}
-        self._active_irrigation: set[str] = set()  # nodes with a pending safety-OFF task
+        self._active_irrigation: dict[str, str] = {}  # node_id → actuator_id
         self._active_lock = threading.Lock()
         self._stop = False
 
@@ -98,13 +98,13 @@ class IrrigationMonitor:
             self.mqtt.publish(t, json.dumps({"action": "OFF", "durationSeconds": 0}), qos=1)
 
         with self._active_lock:
-            self._active_irrigation.add(node_id)
+            self._active_irrigation[node_id] = _DEFAULT_ACTUATOR
         self._safety_tasks[node_id] = asyncio.create_task(_send_off())
 
         def _on_safety_done(t, nid=node_id):
             self._safety_tasks.pop(nid, None)
             with self._active_lock:
-                self._active_irrigation.discard(nid)
+                self._active_irrigation.pop(nid, None)
 
         self._safety_tasks[node_id].add_done_callback(_on_safety_done)
 
@@ -150,10 +150,10 @@ class IrrigationMonitor:
         with self._last_triggered_lock:
             self._last_triggered.pop(node_id, None)
 
-    def add_active(self, node_id: str) -> None:
+    def add_active(self, node_id: str, actuator_id: str) -> None:
         """Thread-safe: mark node as actively irrigating for graceful-shutdown OFF broadcast."""
         with self._active_lock:
-            self._active_irrigation.add(node_id)
+            self._active_irrigation[node_id] = actuator_id
 
     def schedule_safety_off(self, node_id: str, actuator_id: str, cap: int) -> None:
         """Thread-safe: schedule hub-side safety-OFF task for a manually triggered ON command."""
@@ -175,13 +175,13 @@ class IrrigationMonitor:
             self.mqtt.publish(t, json.dumps({"action": "OFF", "durationSeconds": 0}), qos=1)
 
         with self._active_lock:
-            self._active_irrigation.add(node_id)
+            self._active_irrigation[node_id] = actuator_id
         self._safety_tasks[node_id] = asyncio.create_task(_send_off())
 
         def _on_done(t, nid=node_id):
             self._safety_tasks.pop(nid, None)
             with self._active_lock:
-                self._active_irrigation.discard(nid)
+                self._active_irrigation.pop(nid, None)
 
         self._safety_tasks[node_id].add_done_callback(_on_done)
 
@@ -199,7 +199,7 @@ class IrrigationMonitor:
         if task:
             task.cancel()
         with self._active_lock:
-            self._active_irrigation.discard(node_id)
+            self._active_irrigation.pop(node_id, None)
 
     async def shutdown(self) -> None:
         """B2: Stop the run loop, cancel safety tasks, publish OFF to all recently triggered nodes."""
@@ -212,10 +212,10 @@ class IrrigationMonitor:
 
         # Send OFF to all nodes with an active safety task (regardless of debounce window)
         with self._active_lock:
-            active_snapshot = set(self._active_irrigation)
+            active_snapshot = dict(self._active_irrigation)
             self._active_irrigation.clear()
-        for node_id in active_snapshot:
-            topic = f"grovia/nodes/{node_id}/actuators/{_DEFAULT_ACTUATOR}/command"
+        for node_id, actuator_id in active_snapshot.items():
+            topic = f"grovia/nodes/{node_id}/actuators/{actuator_id}/command"
             self.mqtt.publish(
                 topic,
                 json.dumps({"action": "OFF", "durationSeconds": 0}),

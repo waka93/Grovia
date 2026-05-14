@@ -24,6 +24,7 @@ def db_engine():
     )
     with engine.connect() as conn:
         conn.execute(text("PRAGMA journal_mode=WAL"))
+        conn.execute(text("PRAGMA foreign_keys=ON"))
         conn.commit()
     Base.metadata.create_all(bind=engine)
     yield engine

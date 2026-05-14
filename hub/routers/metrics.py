@@ -1,7 +1,7 @@
 import json
 
 import hub.mqtt.client as _mqtt_mod
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 from sqlalchemy.orm import Session
 
 from hub.db.database import get_db
@@ -43,7 +43,7 @@ def create_metric(body: MetricConfigCreate, db: Session = Depends(get_db)):
 
 
 @router.delete("/{metric_id}", status_code=204)
-def delete_metric(metric_id: str, db: Session = Depends(get_db)):
+def delete_metric(metric_id: str = Path(..., max_length=128, pattern=r"^[A-Za-z0-9_-]{1,128}$"), db: Session = Depends(get_db)):
     metric = db.get(MetricConfig, metric_id)
     if not metric:
         raise HTTPException(status_code=404, detail="Metric not found")

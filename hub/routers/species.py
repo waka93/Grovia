@@ -3,7 +3,7 @@ import os
 from collections import OrderedDict
 from typing import Optional
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Depends, Path, Query
 
 from hub.services.species_client import SpeciesClient
 
@@ -44,7 +44,10 @@ def _lru_set(cache: OrderedDict, key: str, value, maxsize: int) -> None:
 
 
 @router.get("/search")
-async def search_species(q: str = Query(..., min_length=1, max_length=200)):
+async def search_species(
+    q: str = Query(..., min_length=1, max_length=200),
+    client: SpeciesClient = Depends(get_species_client),
+):
     async with _cache_lock:
         cached = _lru_get(_search_cache, q)
         if cached is not None:
@@ -52,7 +55,6 @@ async def search_species(q: str = Query(..., min_length=1, max_length=200)):
     # Cache miss: HTTP call is made outside the lock to avoid blocking other requests.
     # Two concurrent cache-misses for the same key both fetch and write — benign double-fetch;
     # the second write overwrites with identical data and the LRU cap still holds.
-    client = get_species_client()
     results = await client.search(q)
     async with _cache_lock:
         _lru_set(_search_cache, q, results, _SEARCH_CACHE_MAXSIZE)
@@ -63,12 +65,12 @@ async def search_species(q: str = Query(..., min_length=1, max_length=200)):
 @router.get("/{species_id}/conditions")
 async def get_species_conditions(
     species_id: str = Path(..., pattern=r"^[A-Za-z0-9_-]{1,128}$"),
+    client: SpeciesClient = Depends(get_species_client),
 ):
     async with _cache_lock:
         cached = _lru_get(_conditions_cache, species_id)
         if cached is not None:
             return cached
-    client = get_species_client()
     result = await client.get_conditions(species_id)
     async with _cache_lock:
         _lru_set(_conditions_cache, species_id, result, _CONDITIONS_CACHE_MAXSIZE)
