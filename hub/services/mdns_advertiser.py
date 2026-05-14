@@ -8,6 +8,8 @@ import uuid as _uuid_module
 
 from zeroconf import ServiceInfo, Zeroconf
 
+from hub.models.models import AppSettings as AppSettingsModel
+
 logger = logging.getLogger(__name__)
 
 
@@ -36,7 +38,6 @@ def _get_lan_ip() -> str:
 
 def _get_or_create_hub_uuid(db_factory) -> str:
     """Return the hub UUID from app_settings, creating it on first run."""
-    from hub.models.models import AppSettings as AppSettingsModel
     db = db_factory()
     try:
         row = db.get(AppSettingsModel, "hub_uuid")

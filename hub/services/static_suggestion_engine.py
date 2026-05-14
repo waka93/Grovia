@@ -1,8 +1,11 @@
 import json
+import logging
 
 from sqlalchemy.orm import Session
 
 from hub.models.models import MetricConfig
+
+logger = logging.getLogger(__name__)
 
 _DEFAULT_CONDITION_CODES: dict[str, dict[str, str]] = {
     "soil_moisture": {"LOW": "SOIL_DRY", "HIGH": "SOIL_WET"},
@@ -40,7 +43,11 @@ def evaluate(
 
         db_metric = db.get(MetricConfig, metric_id)
         if db_metric:
-            codes = json.loads(db_metric.condition_codes)
+            try:
+                codes = json.loads(db_metric.condition_codes)
+            except (json.JSONDecodeError, TypeError, ValueError):
+                logger.warning("Corrupt condition_codes for metric %r; using defaults", metric_id)
+                codes = _DEFAULT_CONDITION_CODES.get(metric_id, {})
         else:
             codes = _DEFAULT_CONDITION_CODES.get(metric_id, {})
 
@@ -48,10 +55,10 @@ def evaluate(
             continue
 
         if value < min_val:
-            code = codes.get("LOW", f"{metric_id}_LOW")
+            code = codes.get("LOW", f"{metric_id}_LOW")[:128]
             severity = "low"
         elif value > max_val:
-            code = codes.get("HIGH", f"{metric_id}_HIGH")
+            code = codes.get("HIGH", f"{metric_id}_HIGH")[:128]
             severity = "high"
         else:
             code = "OK"
