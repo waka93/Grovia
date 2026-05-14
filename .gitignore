@@ -110,6 +110,13 @@ coverage/
 # Symbols
 app.*.symbols
 
+# Temporary files
+docs/.workflow/**
+
+# Environment — never commit secrets
+.env
+hub/.env
+
 # Exceptions to above rules.
 !**/ios/**/default.mode1v3
 !**/ios/**/default.mode2v3

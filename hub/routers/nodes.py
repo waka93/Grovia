@@ -1,4 +1,5 @@
 import json
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import BaseModel, Field
@@ -9,6 +10,7 @@ from hub.models.models import Plant, SensorNode
 from hub.schemas.node import SensorNodeResponse
 
 router = APIRouter(prefix="/api/nodes", tags=["nodes"])
+logger = logging.getLogger(__name__)
 
 _NODE_ID_PATTERN = r"^[A-Za-z0-9_-]{1,128}$"
 
@@ -23,19 +25,21 @@ class IntervalBody(BaseModel):
 
 @router.get("", response_model=list[SensorNodeResponse])
 def list_nodes(db: Session = Depends(get_db)):
-    nodes = db.query(SensorNode).all()
-    return [
-        SensorNodeResponse(
-            id=n.id,
-            name=n.name,
-            metrics=json.loads(n.metrics),
-            actuators=json.loads(n.actuators),
-            last_seen=n.last_seen,
-            polling_interval_seconds=n.polling_interval_seconds,
-            firmware=n.firmware,
-        )
-        for n in nodes
-    ]
+    result = []
+    for n in db.query(SensorNode).all():
+        try:
+            result.append(SensorNodeResponse(
+                id=n.id,
+                name=n.name,
+                metrics=json.loads(n.metrics),
+                actuators=json.loads(n.actuators),
+                last_seen=n.last_seen,
+                polling_interval_seconds=n.polling_interval_seconds,
+                firmware=n.firmware,
+            ))
+        except (json.JSONDecodeError, TypeError, ValueError):
+            logger.warning("Skipping corrupt node record %r", n.id)
+    return result
 
 
 @router.post("/{node_id}/pair", status_code=204)

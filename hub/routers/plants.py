@@ -1,4 +1,5 @@
 import json
+import logging
 import uuid
 from datetime import datetime, timezone
 
@@ -14,6 +15,7 @@ from hub.schemas.metric import MetricConfigResponse, SensorReadingResponse
 from hub.schemas.plant import PlantCreate, PlantResponse
 
 router = APIRouter(prefix="/api/plants", tags=["plants"])
+logger = logging.getLogger(__name__)
 
 
 def _to_response(plant: Plant) -> PlantResponse:
@@ -32,7 +34,13 @@ def _to_response(plant: Plant) -> PlantResponse:
 
 @router.get("", response_model=list[PlantResponse])
 def list_plants(db: Session = Depends(get_db)):
-    return [_to_response(p) for p in db.query(Plant).all()]
+    result = []
+    for p in db.query(Plant).all():
+        try:
+            result.append(_to_response(p))
+        except (json.JSONDecodeError, TypeError, ValueError):
+            logger.warning("Skipping corrupt plant record %r", p.id)
+    return result
 
 
 @router.post("", response_model=PlantResponse, status_code=201)

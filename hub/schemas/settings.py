@@ -10,6 +10,6 @@ class SettingsUpdate(BaseModel):
 
 
 class SettingsResponse(BaseModel):
-    suggestion_mode: str
+    suggestion_mode: Literal["static", "gpt"]
     gpt_api_key: Optional[str]
     irrigation_cap_seconds: int

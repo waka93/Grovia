@@ -1,8 +1,11 @@
+import logging
 import re
 
 import httpx
 
 _PID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+_MAX_RESPONSE_BYTES = 1_000_000
+logger = logging.getLogger(__name__)
 
 
 class SpeciesClient:
@@ -21,7 +24,7 @@ class SpeciesClient:
                     headers={"Authorization": f"Token {self.openplantbook_token}"},
                     timeout=10,
                 )
-                if r.status_code != 200:
+                if r.status_code != 200 or len(r.content) > _MAX_RESPONSE_BYTES:
                     return None
                 data = r.json()
                 results = data.get("results", [])
@@ -49,7 +52,9 @@ class SpeciesClient:
                     headers={"Authorization": f"Token {self.openplantbook_token}"},
                     timeout=10,
                 )
-                return r.json() if r.status_code == 200 else None
+                if r.status_code != 200 or len(r.content) > _MAX_RESPONSE_BYTES:
+                    return None
+                return r.json()
             except Exception:
                 return None
 
@@ -63,7 +68,7 @@ class SpeciesClient:
                     params={"q": query, "token": self.trefle_token},
                     timeout=10,
                 )
-                if r.status_code != 200:
+                if r.status_code != 200 or len(r.content) > _MAX_RESPONSE_BYTES:
                     return None
                 data = r.json().get("data", [])
                 return data[0] if data else None
@@ -80,7 +85,7 @@ class SpeciesClient:
                     params={"token": self.trefle_token},
                     timeout=10,
                 )
-                if r.status_code != 200:
+                if r.status_code != 200 or len(r.content) > _MAX_RESPONSE_BYTES:
                     return None
                 return r.json().get("data")
             except Exception:
@@ -160,14 +165,20 @@ class SpeciesClient:
         except Exception:
             ob_data = None
         if ob_data:
-            return [{"thresholds": self._map_openplantbook(ob_data)}]
+            try:
+                return [{"thresholds": self._map_openplantbook(ob_data)}]
+            except (ValueError, TypeError, KeyError):
+                logger.warning("Failed to map OpenPlantbook data for query %r", query)
 
         try:
             trefle_data = await self._fetch_trefle(query)
         except Exception:
             trefle_data = None
         if trefle_data:
-            return [{"thresholds": self._map_trefle(trefle_data)}]
+            try:
+                return [{"thresholds": self._map_trefle(trefle_data)}]
+            except (ValueError, TypeError, KeyError):
+                logger.warning("Failed to map Trefle data for query %r", query)
 
         return []
 
@@ -178,13 +189,19 @@ class SpeciesClient:
         except Exception:
             ob_data = None
         if ob_data:
-            return self._map_openplantbook(ob_data)
+            try:
+                return self._map_openplantbook(ob_data)
+            except (ValueError, TypeError, KeyError):
+                logger.warning("Failed to map OpenPlantbook conditions for %r", species_id)
 
         try:
             trefle_data = await self._fetch_trefle_by_id(species_id)
         except Exception:
             trefle_data = None
         if trefle_data:
-            return self._map_trefle(trefle_data)
+            try:
+                return self._map_trefle(trefle_data)
+            except (ValueError, TypeError, KeyError):
+                logger.warning("Failed to map Trefle conditions for %r", species_id)
 
         return {}

@@ -1,4 +1,5 @@
 import json
+import logging
 
 import hub.mqtt.client as _mqtt_mod
 from fastapi import APIRouter, Depends, HTTPException, Path
@@ -10,6 +11,7 @@ from hub.models.models import MetricConfig
 from hub.schemas.metric import MetricConfigCreate, MetricConfigResponse
 
 router = APIRouter(prefix="/api/metrics", tags=["metrics"])
+logger = logging.getLogger(__name__)
 
 
 def _to_response(m: MetricConfig) -> MetricConfigResponse:
@@ -24,7 +26,13 @@ def _to_response(m: MetricConfig) -> MetricConfigResponse:
 
 @router.get("", response_model=list[MetricConfigResponse])
 def list_metrics(db: Session = Depends(get_db)):
-    return [_to_response(m) for m in db.query(MetricConfig).all()]
+    result = []
+    for m in db.query(MetricConfig).all():
+        try:
+            result.append(_to_response(m))
+        except (json.JSONDecodeError, TypeError, ValueError):
+            logger.warning("Skipping corrupt metric record %r", m.id)
+    return result
 
 
 @router.post("", response_model=MetricConfigResponse, status_code=201)

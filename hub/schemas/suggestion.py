@@ -1,7 +1,7 @@
 import math
 import re
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -63,11 +63,11 @@ class SuggestionRequest(BaseModel):
 
 class SuggestionItem(BaseModel):
     condition_code: Optional[str] = None  # M5: Optional — null in AI mode
-    message: str
-    severity: str
+    message: str = Field(..., max_length=8192)
+    severity: Literal["ok", "low", "high"]
 
 
 class SuggestionResponse(BaseModel):
     suggestions: list[SuggestionItem]
-    engine: str
+    engine: Literal["static", "ai"]
     cached: bool
