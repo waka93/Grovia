@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 import hub.mqtt.client as _mqtt_mod
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from hub.db.database import get_db
@@ -87,7 +87,7 @@ def delete_plant(plant_id: str, db: Session = Depends(get_db)):
 
 
 class AssociateMetricBody(BaseModel):
-    metric_id: str
+    metric_id: str = Field(..., max_length=128, pattern=r"^[A-Za-z0-9_-]{1,128}$")
 
 
 # B11: GET /api/plants/{plant_id}/metrics

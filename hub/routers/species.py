@@ -49,7 +49,9 @@ async def search_species(q: str = Query(..., min_length=1, max_length=200)):
         cached = _lru_get(_search_cache, q)
         if cached is not None:
             return cached
-    # Cache miss: perform HTTP call outside the lock
+    # Cache miss: HTTP call is made outside the lock to avoid blocking other requests.
+    # Two concurrent cache-misses for the same key both fetch and write — benign double-fetch;
+    # the second write overwrites with identical data and the LRU cap still holds.
     client = get_species_client()
     results = await client.search(q)
     async with _cache_lock:

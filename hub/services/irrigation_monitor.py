@@ -2,7 +2,7 @@ import asyncio
 import json
 import logging
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Callable
 
 from hub.models.models import AppSettings, Plant, SensorReading
@@ -44,9 +44,70 @@ class IrrigationMonitor:
         self._active_lock = threading.Lock()
         self._stop = False
 
+    def _check_plant(self, db, plant: Plant, now: datetime, cap: int) -> None:
+        if not plant.node_id:
+            return
+        thresholds = json.loads(plant.thresholds)
+        if "soil_moisture" not in thresholds:
+            return
+        threshold = thresholds["soil_moisture"]
+        min_val = threshold["desired_min"]
+
+        reading = (
+            db.query(SensorReading)
+            .filter_by(node_id=plant.node_id, metric_id="soil_moisture")
+            .order_by(SensorReading.timestamp.desc())
+            .first()
+        )
+        if not reading:
+            return
+
+        ts = reading.timestamp
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
+        if (now - ts).total_seconds() > _STALE_THRESHOLD_SECONDS:
+            return
+
+        if reading.value >= min_val:
+            return
+
+        with self._last_triggered_lock:
+            last = self._last_triggered.get(plant.node_id)
+        if last and (now - last).total_seconds() < _DEBOUNCE_SECONDS:
+            return
+
+        node_id = plant.node_id
+        topic = f"grovia/nodes/{node_id}/actuators/{_DEFAULT_ACTUATOR}/command"
+        payload = json.dumps({"action": "ON", "durationSeconds": cap})
+        self.mqtt.publish(topic, payload, qos=1)
+        with self._last_triggered_lock:
+            self._last_triggered[node_id] = now
+
+        if node_id in self._safety_tasks:
+            self._safety_tasks[node_id].cancel()
+
+        async def _send_off(nid=node_id, cap_secs=cap, t=topic):
+            await asyncio.sleep(cap_secs)
+            self.mqtt.publish(t, json.dumps({"action": "OFF", "durationSeconds": 0}), qos=1)
+
+        with self._active_lock:
+            self._active_irrigation.add(node_id)
+        self._safety_tasks[node_id] = asyncio.create_task(_send_off())
+
+        def _on_safety_done(t, nid=node_id):
+            self._safety_tasks.pop(nid, None)
+            with self._active_lock:
+                self._active_irrigation.discard(nid)
+
+        self._safety_tasks[node_id].add_done_callback(_on_safety_done)
+
     def _get_cap(self, db) -> int:
         row = db.get(AppSettings, "irrigation_cap_seconds")
-        return int(row.value) if row else _DEFAULT_CAP_SECONDS
+        try:
+            cap = int(row.value) if row else _DEFAULT_CAP_SECONDS
+        except (ValueError, TypeError):
+            cap = _DEFAULT_CAP_SECONDS
+        return max(1, min(cap, 3600))
 
     async def check_once(self) -> None:
         db = self._session_factory()
@@ -55,62 +116,10 @@ class IrrigationMonitor:
             cap = self._get_cap(db)
 
             for plant in db.query(Plant).all():
-                if not plant.node_id:
-                    continue
-                thresholds = json.loads(plant.thresholds)
-                if "soil_moisture" not in thresholds:
-                    continue
-                threshold = thresholds["soil_moisture"]
-                min_val = threshold["desired_min"]
-
-                reading = (
-                    db.query(SensorReading)
-                    .filter_by(node_id=plant.node_id, metric_id="soil_moisture")
-                    .order_by(SensorReading.timestamp.desc())
-                    .first()
-                )
-                if not reading:
-                    continue
-
-                ts = reading.timestamp
-                if ts.tzinfo is None:
-                    ts = ts.replace(tzinfo=timezone.utc)
-                if (now - ts).total_seconds() > _STALE_THRESHOLD_SECONDS:
-                    continue
-
-                if reading.value >= min_val:
-                    continue
-
-                with self._last_triggered_lock:
-                    last = self._last_triggered.get(plant.node_id)
-                if last and (now - last).total_seconds() < _DEBOUNCE_SECONDS:
-                    continue
-
-                node_id = plant.node_id
-                topic = f"grovia/nodes/{node_id}/actuators/{_DEFAULT_ACTUATOR}/command"
-                payload = json.dumps({"action": "ON", "durationSeconds": cap})
-                self.mqtt.publish(topic, payload, qos=1)
-                with self._last_triggered_lock:
-                    self._last_triggered[node_id] = now
-
-                # B5: cancel any pending safety-OFF task, schedule a new one
-                if node_id in self._safety_tasks:
-                    self._safety_tasks[node_id].cancel()
-
-                async def _send_off(nid=node_id, cap_secs=cap, t=topic):
-                    await asyncio.sleep(cap_secs)
-                    self.mqtt.publish(t, json.dumps({"action": "OFF", "durationSeconds": 0}), qos=1)
-
-                with self._active_lock:
-                    self._active_irrigation.add(node_id)
-                self._safety_tasks[node_id] = asyncio.create_task(_send_off())
-
-                def _on_safety_done(t, nid=node_id):
-                    self._safety_tasks.pop(nid, None)
-                    with self._active_lock:
-                        self._active_irrigation.discard(nid)
-
-                self._safety_tasks[node_id].add_done_callback(_on_safety_done)
+                try:
+                    self._check_plant(db, plant, now, cap)
+                except Exception:
+                    logger.exception("IrrigationMonitor: error evaluating plant_id=%s", plant.id)
         finally:
             if self._owns_session:
                 db.close()

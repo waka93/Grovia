@@ -1,7 +1,10 @@
+import re
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+_METRIC_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
 
 class MetricThresholdSchema(BaseModel):
@@ -22,8 +25,22 @@ class PlantCreate(BaseModel):
     species_name: str = Field(..., max_length=255)
     type_id: str = Field(..., max_length=128)
     node_id: Optional[str] = Field(default=None, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
-    thresholds: dict[str, MetricThresholdSchema] = {}
+    thresholds: dict[str, MetricThresholdSchema] = Field(default={}, max_length=50)
     photo_url: Optional[str] = Field(default=None, max_length=1024)
+
+    @field_validator("photo_url", mode="before")
+    @classmethod
+    def validate_photo_url(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and not str(v).startswith(("http://", "https://")):
+            raise ValueError("photo_url must start with http:// or https://")
+        return v
+
+    @model_validator(mode="after")
+    def validate_threshold_keys(self) -> "PlantCreate":
+        for key in self.thresholds:
+            if not _METRIC_ID_RE.match(key):
+                raise ValueError(f"threshold metric_id {key!r} must match [A-Za-z0-9_-]{{1,128}}")
+        return self
 
 
 class PlantResponse(BaseModel):

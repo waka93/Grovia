@@ -21,7 +21,11 @@ class IrrigationBody(BaseModel):
 
 def _get_cap(db: Session) -> int:
     row = db.get(AppSettings, "irrigation_cap_seconds")
-    return int(row.value) if row else _DEFAULT_CAP_SECONDS
+    try:
+        cap = int(row.value) if row else _DEFAULT_CAP_SECONDS
+    except (ValueError, TypeError):
+        cap = _DEFAULT_CAP_SECONDS
+    return max(1, min(cap, 3600))
 
 
 def _validate_actuator(node: SensorNode, actuator_id: str) -> None:

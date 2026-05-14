@@ -19,6 +19,13 @@ def _get(db: Session, key: str) -> str:
     return row.value if row else _DEFAULTS.get(key, "")
 
 
+def _get_int(db: Session, key: str, default: int) -> int:
+    try:
+        return int(_get(db, key))
+    except (ValueError, TypeError):
+        return default
+
+
 def _set(db: Session, key: str, value: str) -> None:
     row = db.get(AppSettings, key)
     if row:
@@ -34,7 +41,7 @@ def get_settings(db: Session = Depends(get_db)):
     return SettingsResponse(
         suggestion_mode=_get(db, "suggestion_mode"),
         gpt_api_key=((raw_key[:4] + "***") if len(raw_key) > 4 else "***") if raw_key else None,
-        irrigation_cap_seconds=int(_get(db, "irrigation_cap_seconds")),
+        irrigation_cap_seconds=_get_int(db, "irrigation_cap_seconds", 300),
     )
 
 
@@ -50,5 +57,5 @@ def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)):
     return SettingsResponse(
         suggestion_mode=_get(db, "suggestion_mode"),
         gpt_api_key=((raw_key[:4] + "***") if len(raw_key) > 4 else "***") if raw_key else None,
-        irrigation_cap_seconds=int(_get(db, "irrigation_cap_seconds")),
+        irrigation_cap_seconds=_get_int(db, "irrigation_cap_seconds", 300),
     )
