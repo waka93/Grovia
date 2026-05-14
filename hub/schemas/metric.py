@@ -7,7 +7,7 @@ class MetricConfigCreate(BaseModel):
     id: str = Field(..., max_length=128, pattern=r"^[A-Za-z0-9_-]{1,128}$")
     label: str = Field(..., max_length=128)
     unit: str = Field(..., max_length=32)
-    condition_codes: dict[str, str]
+    condition_codes: dict[str, str] = Field(..., max_length=20)
     sensor_type: str = Field(..., max_length=64)
 
 

@@ -62,6 +62,7 @@ def trigger_irrigation(
     if monitor is not None:
         monitor.mark_triggered(node_id)
         monitor.add_active(node_id)
+        monitor.schedule_safety_off(node_id, body.actuator_id, cap)
 
 
 @router.post("/{node_id}/stop", status_code=204)
@@ -86,3 +87,4 @@ def stop_irrigation(
     monitor = _monitor_mod.monitor_instance
     if monitor is not None:
         monitor.clear_triggered(node_id)
+        monitor.cancel_safety_off(node_id)

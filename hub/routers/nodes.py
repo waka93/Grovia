@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from hub.db.database import get_db
 from hub.models.models import Plant, SensorNode
-from hub.schemas.metric import SensorNodeResponse
+from hub.schemas.node import SensorNodeResponse
 
 router = APIRouter(prefix="/api/nodes", tags=["nodes"])
 
@@ -14,7 +14,7 @@ _NODE_ID_PATTERN = r"^[A-Za-z0-9_-]{1,128}$"
 
 
 class PairBody(BaseModel):
-    plant_id: str
+    plant_id: str = Field(..., max_length=255)
 
 
 class IntervalBody(BaseModel):

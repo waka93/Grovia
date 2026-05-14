@@ -19,7 +19,13 @@ monitor_instance: "IrrigationMonitor | None" = None
 
 
 class IrrigationMonitor:
-    def __init__(self, mqtt_client, session_factory: Callable | None = None, db_session=None):
+    def __init__(
+        self,
+        mqtt_client,
+        session_factory: Callable | None = None,
+        db_session=None,
+        loop=None,
+    ):
         """Accept either session_factory (production) or db_session (tests/legacy).
 
         When db_session is supplied the monitor borrows the existing session and
@@ -37,6 +43,7 @@ class IrrigationMonitor:
         else:
             raise ValueError("Either session_factory or db_session must be provided")
         self.mqtt = mqtt_client
+        self._loop = loop  # stored for schedule_safety_off / cancel_safety_off thread calls
         self._last_triggered: dict[str, datetime] = {}
         self._last_triggered_lock = threading.Lock()
         self._safety_tasks: dict[str, asyncio.Task] = {}
@@ -147,6 +154,52 @@ class IrrigationMonitor:
         """Thread-safe: mark node as actively irrigating for graceful-shutdown OFF broadcast."""
         with self._active_lock:
             self._active_irrigation.add(node_id)
+
+    def schedule_safety_off(self, node_id: str, actuator_id: str, cap: int) -> None:
+        """Thread-safe: schedule hub-side safety-OFF task for a manually triggered ON command."""
+        if self._loop is None or self._loop.is_closed():
+            return
+        asyncio.run_coroutine_threadsafe(
+            self._create_safety_task(node_id, actuator_id, cap),
+            self._loop,
+        )
+
+    async def _create_safety_task(self, node_id: str, actuator_id: str, cap: int) -> None:
+        if node_id in self._safety_tasks:
+            self._safety_tasks[node_id].cancel()
+
+        topic = f"grovia/nodes/{node_id}/actuators/{actuator_id}/command"
+
+        async def _send_off(nid=node_id, t=topic, cap_secs=cap):
+            await asyncio.sleep(cap_secs)
+            self.mqtt.publish(t, json.dumps({"action": "OFF", "durationSeconds": 0}), qos=1)
+
+        with self._active_lock:
+            self._active_irrigation.add(node_id)
+        self._safety_tasks[node_id] = asyncio.create_task(_send_off())
+
+        def _on_done(t, nid=node_id):
+            self._safety_tasks.pop(nid, None)
+            with self._active_lock:
+                self._active_irrigation.discard(nid)
+
+        self._safety_tasks[node_id].add_done_callback(_on_done)
+
+    def cancel_safety_off(self, node_id: str) -> None:
+        """Thread-safe: cancel pending safety-OFF task and remove node from active irrigation."""
+        if self._loop is None or self._loop.is_closed():
+            return
+        asyncio.run_coroutine_threadsafe(
+            self._cancel_safety_task(node_id),
+            self._loop,
+        )
+
+    async def _cancel_safety_task(self, node_id: str) -> None:
+        task = self._safety_tasks.pop(node_id, None)
+        if task:
+            task.cancel()
+        with self._active_lock:
+            self._active_irrigation.discard(node_id)
 
     async def shutdown(self) -> None:
         """B2: Stop the run loop, cancel safety tasks, publish OFF to all recently triggered nodes."""

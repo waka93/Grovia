@@ -57,7 +57,12 @@ class GptSuggestionEngine:
                     {"role": "user", "content": prompt},
                 ],
             )
-            return response.choices[0].message.content
+            if not response.choices:
+                raise GptServiceUnavailableError("OpenAI returned no choices")
+            content = response.choices[0].message.content
+            if not content:
+                raise GptServiceUnavailableError("OpenAI returned empty content")
+            return content[:8192]
         except openai.APITimeoutError:
             raise GptTimeoutError("OpenAI request timed out")
         except openai.OpenAIError as exc:

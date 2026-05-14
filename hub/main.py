@@ -106,7 +106,7 @@ async def lifespan(app: FastAPI):
     client.subscribe("grovia/nodes/+/announce")
 
     # --- IrrigationMonitor (B1, B7: uses session_factory) ---
-    monitor = IrrigationMonitor(client, session_factory=SessionLocal)
+    monitor = IrrigationMonitor(client, session_factory=SessionLocal, loop=asyncio.get_running_loop())
     monitor_module.monitor_instance = monitor  # expose singleton for routers (B3)
     irrigation_task = asyncio.create_task(monitor.run())
 
