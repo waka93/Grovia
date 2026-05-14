@@ -48,9 +48,10 @@ def _get_or_create_hub_uuid(db_factory) -> str:
 
 
 class MdnsAdvertiser:
-    def __init__(self, port: int = 8080, db_factory=None):
+    def __init__(self, port: int = 8080, db_factory=None, mqtt_port: int = 1883):
         self.port = port
         self._db_factory = db_factory
+        self._mqtt_port = mqtt_port
         self._zeroconf: Zeroconf | None = None
         self._info: ServiceInfo | None = None
 
@@ -70,7 +71,7 @@ class MdnsAdvertiser:
             addresses=[socket.inet_aton(_get_lan_ip())],
             port=self.port,
             # M13: include hub_uuid + mqtt_port in TXT record so Flutter can use both
-            properties={"version": "1", "api": "/api", "hub_uuid": hub_uuid, "mqtt_port": "1883"},
+            properties={"version": "1", "api": "/api", "hub_uuid": hub_uuid, "mqtt_port": str(self._mqtt_port)},
         )
         self._zeroconf.register_service(self._info)
 

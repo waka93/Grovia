@@ -1,4 +1,8 @@
+import re
+
 import httpx
+
+_PID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
 
 class SpeciesClient:
@@ -23,7 +27,9 @@ class SpeciesClient:
                 results = data.get("results", [])
                 if not results:
                     return None
-                pid = results[0]["pid"]
+                pid = results[0].get("pid", "")
+                if not isinstance(pid, str) or not _PID_RE.match(pid):
+                    return None
                 detail = await client.get(
                     f"https://open.plantbook.io/api/v1/plant/detail/{pid}/",
                     headers={"Authorization": f"Token {self.openplantbook_token}"},

@@ -112,7 +112,7 @@ async def lifespan(app: FastAPI):
 
     # --- mDNS advertiser (B1: run synchronous Zeroconf I/O in executor) ---
     # M13: pass db_factory so advertiser can load/create a stable hub UUID
-    advertiser = MdnsAdvertiser(port=8080, db_factory=SessionLocal)
+    advertiser = MdnsAdvertiser(port=8080, db_factory=SessionLocal, mqtt_port=broker_port)
     loop = asyncio.get_running_loop()
     await loop.run_in_executor(None, advertiser.start)
 

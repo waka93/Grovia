@@ -62,7 +62,7 @@ def create_plant(body: PlantCreate, db: Session = Depends(get_db)):
 # B10: GET /api/plants/{plant_id} — placed before sub-routes to avoid routing conflicts.
 # NOTE: This endpoint is not in the RFC but is required by the mobile client (RFC gap).
 @router.get("/{plant_id}", response_model=PlantResponse)
-def get_plant(plant_id: str = Path(..., max_length=255), db: Session = Depends(get_db)):
+def get_plant(plant_id: str = Path(..., max_length=255, pattern=r"^[A-Za-z0-9_-]{1,255}$"), db: Session = Depends(get_db)):
     plant = db.get(Plant, plant_id)
     if not plant:
         raise HTTPException(status_code=404, detail="Plant not found")
@@ -70,7 +70,7 @@ def get_plant(plant_id: str = Path(..., max_length=255), db: Session = Depends(g
 
 
 @router.delete("/{plant_id}", status_code=204)
-def delete_plant(plant_id: str = Path(..., max_length=255), db: Session = Depends(get_db)):
+def delete_plant(plant_id: str = Path(..., max_length=255, pattern=r"^[A-Za-z0-9_-]{1,255}$"), db: Session = Depends(get_db)):
     plant = db.get(Plant, plant_id)
     if not plant:
         raise HTTPException(status_code=404, detail="Plant not found")
@@ -92,7 +92,7 @@ class AssociateMetricBody(BaseModel):
 
 # B11: GET /api/plants/{plant_id}/metrics
 @router.get("/{plant_id}/metrics", response_model=list[MetricConfigResponse])
-def get_plant_metrics(plant_id: str = Path(..., max_length=255), db: Session = Depends(get_db)):
+def get_plant_metrics(plant_id: str = Path(..., max_length=255, pattern=r"^[A-Za-z0-9_-]{1,255}$"), db: Session = Depends(get_db)):
     plant = db.get(Plant, plant_id)
     if not plant:
         raise HTTPException(status_code=404, detail="Plant not found")
@@ -116,7 +116,7 @@ def get_plant_metrics(plant_id: str = Path(..., max_length=255), db: Session = D
 
 # B11: POST /api/plants/{plant_id}/metrics
 @router.post("/{plant_id}/metrics", response_model=MetricConfigResponse, status_code=201)
-def associate_plant_metric(plant_id: str = Path(..., max_length=255), body: AssociateMetricBody = ..., db: Session = Depends(get_db)):
+def associate_plant_metric(plant_id: str = Path(..., max_length=255, pattern=r"^[A-Za-z0-9_-]{1,255}$"), body: AssociateMetricBody = ..., db: Session = Depends(get_db)):
     plant = db.get(Plant, plant_id)
     if not plant:
         raise HTTPException(status_code=404, detail="Plant not found")
@@ -142,7 +142,7 @@ def associate_plant_metric(plant_id: str = Path(..., max_length=255), body: Asso
 
 # B11: GET /api/plants/{plant_id}/readings
 @router.get("/{plant_id}/readings", response_model=dict[str, SensorReadingResponse])
-def get_plant_readings(plant_id: str = Path(..., max_length=255), db: Session = Depends(get_db)):
+def get_plant_readings(plant_id: str = Path(..., max_length=255, pattern=r"^[A-Za-z0-9_-]{1,255}$"), db: Session = Depends(get_db)):
     plant = db.get(Plant, plant_id)
     if not plant:
         raise HTTPException(status_code=404, detail="Plant not found")

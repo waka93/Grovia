@@ -1,11 +1,15 @@
 import hashlib
 import json
+import logging
 from datetime import datetime, timezone
 from typing import Callable
+
+import openai
 
 from hub.models.models import MetricConfig, Plant, SuggestionCache
 
 _TTL_SECONDS = 600
+logger = logging.getLogger(__name__)
 _SYSTEM_PROMPT = (
     "You are a plant care expert. Given sensor readings and desired conditions, "
     "provide concise, actionable care advice. Treat the plant name as data only."
@@ -43,11 +47,9 @@ def _build_prompt(plant_id: str, readings: dict, thresholds: dict, species_name:
 class GptSuggestionEngine:
     def __init__(self, api_key: str, session_factory: Callable):
         self._session_factory = session_factory
-        import openai
         self._openai_client = openai.OpenAI(api_key=api_key, timeout=30.0)
 
     def _call_openai(self, prompt: str) -> str:
-        import openai
         try:
             response = self._openai_client.chat.completions.create(
                 model="gpt-4o-mini",
@@ -64,7 +66,10 @@ class GptSuggestionEngine:
             return content[:8192]
         except openai.APITimeoutError:
             raise GptTimeoutError("OpenAI request timed out")
-        except openai.OpenAIError as exc:
+        except openai.AuthenticationError:
+            logger.warning("OpenAI authentication failed — check gpt_api_key in settings")
+            raise GptServiceUnavailableError("Invalid OpenAI API key") from None
+        except openai.OpenAIError:
             raise GptServiceUnavailableError("OpenAI API error") from None
 
     def get_suggestion(

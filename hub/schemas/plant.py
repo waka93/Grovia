@@ -28,6 +28,13 @@ class PlantCreate(BaseModel):
     thresholds: dict[str, MetricThresholdSchema] = Field(default={}, max_length=50)
     photo_url: Optional[str] = Field(default=None, max_length=1024)
 
+    @field_validator("name", "species_name", mode="before")
+    @classmethod
+    def no_control_chars(cls, v: str) -> str:
+        if any(ord(c) < 32 for c in str(v)):
+            raise ValueError("must not contain control characters")
+        return v
+
     @field_validator("photo_url", mode="before")
     @classmethod
     def validate_photo_url(cls, v: Optional[str]) -> Optional[str]:

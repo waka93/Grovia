@@ -58,7 +58,9 @@ class IrrigationMonitor:
         if "soil_moisture" not in thresholds:
             return
         threshold = thresholds["soil_moisture"]
-        min_val = threshold["desired_min"]
+        min_val = threshold.get("desired_min")
+        if min_val is None:
+            return
 
         reading = (
             db.query(SensorReading)
@@ -101,10 +103,11 @@ class IrrigationMonitor:
             self._active_irrigation[node_id] = _DEFAULT_ACTUATOR
         self._safety_tasks[node_id] = asyncio.create_task(_send_off())
 
-        def _on_safety_done(t, nid=node_id):
-            self._safety_tasks.pop(nid, None)
-            with self._active_lock:
-                self._active_irrigation.pop(nid, None)
+        def _on_safety_done(finished_task, nid=node_id):
+            if self._safety_tasks.get(nid) is finished_task:
+                self._safety_tasks.pop(nid, None)
+                with self._active_lock:
+                    self._active_irrigation.pop(nid, None)
 
         self._safety_tasks[node_id].add_done_callback(_on_safety_done)
 
@@ -178,10 +181,11 @@ class IrrigationMonitor:
             self._active_irrigation[node_id] = actuator_id
         self._safety_tasks[node_id] = asyncio.create_task(_send_off())
 
-        def _on_done(t, nid=node_id):
-            self._safety_tasks.pop(nid, None)
-            with self._active_lock:
-                self._active_irrigation.pop(nid, None)
+        def _on_done(finished_task, nid=node_id):
+            if self._safety_tasks.get(nid) is finished_task:
+                self._safety_tasks.pop(nid, None)
+                with self._active_lock:
+                    self._active_irrigation.pop(nid, None)
 
         self._safety_tasks[node_id].add_done_callback(_on_done)
 
