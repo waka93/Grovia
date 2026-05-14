@@ -12,7 +12,7 @@ from hub.schemas.node import SensorNodeResponse
 router = APIRouter(prefix="/api/nodes", tags=["nodes"])
 logger = logging.getLogger(__name__)
 
-_NODE_ID_PATTERN = r"^[A-Za-z0-9_-]{1,128}$"
+_NODE_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 
 
 class PairBody(BaseModel):

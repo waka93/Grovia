@@ -6,9 +6,9 @@ import logging
 import socket
 import uuid as _uuid_module
 
-logger = logging.getLogger(__name__)
-
 from zeroconf import ServiceInfo, Zeroconf
+
+logger = logging.getLogger(__name__)
 
 
 def _get_lan_ip() -> str:

@@ -102,7 +102,12 @@ class MqttSubscriber:
         def _sanitize_list(lst) -> list:
             if not isinstance(lst, list):
                 return []
-            return [str(e)[:_MAX_ELEM_LEN] for e in lst[:_MAX_LIST_LEN]]
+            result = []
+            for e in lst[:_MAX_LIST_LEN]:
+                s = str(e)[:_MAX_ELEM_LEN]
+                if _TOPIC_ID_RE.match(s):
+                    result.append(s)
+            return result
 
         metrics = _sanitize_list(data.get("metrics", []))
         actuators = _sanitize_list(data.get("actuators", []))

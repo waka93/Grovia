@@ -73,9 +73,11 @@ class GptSuggestionEngine:
             raise GptServiceUnavailableError("OpenAI API error") from None
 
     def get_suggestion(
-        self, plant_id: str, readings: dict, thresholds: dict
+        self, plant_id: str, readings: dict, thresholds: dict, db=None
     ) -> tuple[str, bool]:
-        db = self._session_factory()
+        _owns_session = db is None
+        if _owns_session:
+            db = self._session_factory()
         try:
             # B6: allowlist metric_ids against registered MetricConfig rows
             valid_metric_ids = {row.id for row in db.query(MetricConfig.id).all()}
@@ -104,7 +106,9 @@ class GptSuggestionEngine:
             db.commit()
             return suggestion, False
         except Exception:
-            db.rollback()
+            if _owns_session:
+                db.rollback()
             raise
         finally:
-            db.close()
+            if _owns_session:
+                db.close()

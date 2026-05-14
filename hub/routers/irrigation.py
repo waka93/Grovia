@@ -12,11 +12,11 @@ from hub.services.irrigation_monitor import _DEFAULT_CAP_SECONDS
 
 router = APIRouter(prefix="/api/irrigation", tags=["irrigation"])
 
-_NODE_ID_PATTERN = r"^[A-Za-z0-9_-]{1,128}$"
+_NODE_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 
 
 class IrrigationBody(BaseModel):
-    actuator_id: str = Field(default="relay_1", pattern=r"^[A-Za-z0-9_-]+$")
+    actuator_id: str = Field(default="relay_1", max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
 
 
 def _get_cap(db: Session) -> int:

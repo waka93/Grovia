@@ -40,7 +40,7 @@ def get_suggestions(body: SuggestionRequest, db: Session = Depends(get_db)):
             _cached_engine = (api_key, GptSuggestionEngine(api_key=api_key, session_factory=SessionLocal))
         engine = _cached_engine[1]
         try:
-            suggestion_text, cached = engine.get_suggestion(body.plant_id, readings, thresholds)
+            suggestion_text, cached = engine.get_suggestion(body.plant_id, readings, thresholds, db=db)
         except GptTimeoutError:
             raise HTTPException(status_code=504, detail="OpenAI request timed out")
         except GptServiceUnavailableError:
