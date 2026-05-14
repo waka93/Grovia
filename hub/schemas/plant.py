@@ -1,7 +1,7 @@
 import math
 import re
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -11,7 +11,7 @@ _METRIC_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 class MetricThresholdSchema(BaseModel):
     desired_min: float  # M8: removed ge=0 — negative temperatures are valid
     desired_max: float
-    source: str
+    source: Literal["openplantbook", "trefle", "manual"]
 
     @field_validator("desired_min", "desired_max")
     @classmethod

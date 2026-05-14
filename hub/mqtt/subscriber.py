@@ -112,7 +112,11 @@ class MqttSubscriber:
         metrics = _sanitize_list(data.get("metrics", []))
         actuators = _sanitize_list(data.get("actuators", []))
         raw_firmware = data.get("firmware", None)
-        firmware = str(raw_firmware)[:_MAX_FIRMWARE_LEN] if raw_firmware is not None else None
+        if raw_firmware is not None:
+            truncated = str(raw_firmware)[:_MAX_FIRMWARE_LEN]
+            firmware = "".join(c for c in truncated if ord(c) >= 32)
+        else:
+            firmware = None
         raw_interval = data.get("pollingIntervalSeconds", 60)
         try:
             polling_interval = int(raw_interval)

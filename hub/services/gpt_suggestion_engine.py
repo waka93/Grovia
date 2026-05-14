@@ -97,10 +97,9 @@ class GptSuggestionEngine:
             prompt = _build_prompt(plant_id, safe_readings, safe_thresholds, species_name)
             suggestion = self._call_openai(prompt)
 
-            entry = db.get(SuggestionCache, cache_key)
-            if entry:
-                entry.suggestion = suggestion
-                entry.cached_at = now.replace(tzinfo=None)
+            if cached:
+                cached.suggestion = suggestion
+                cached.cached_at = now.replace(tzinfo=None)
             else:
                 db.add(SuggestionCache(hash=cache_key, suggestion=suggestion, cached_at=now.replace(tzinfo=None)))
             db.commit()

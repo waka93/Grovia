@@ -41,6 +41,13 @@ class ThresholdInput(BaseModel):
             raise ValueError("threshold values must be finite numbers")
         return v
 
+    @field_validator("unit")
+    @classmethod
+    def unit_no_control_chars(cls, v: str) -> str:
+        if any(ord(c) < 32 for c in v):
+            raise ValueError("unit must not contain control characters")
+        return v
+
     @model_validator(mode="after")
     def max_must_be_gte_min(self) -> "ThresholdInput":
         if self.max < self.min:

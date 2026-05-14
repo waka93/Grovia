@@ -75,7 +75,11 @@ def get_plant(plant_id: str = Path(..., max_length=255, pattern=r"^[A-Za-z0-9_-]
     plant = db.get(Plant, plant_id)
     if not plant:
         raise HTTPException(status_code=404, detail="Plant not found")
-    return _to_response(plant)
+    try:
+        return _to_response(plant)
+    except (json.JSONDecodeError, TypeError, ValueError):
+        logger.error("Corrupt plant record %r", plant_id)
+        raise HTTPException(status_code=500, detail="Plant data is corrupt")
 
 
 @router.delete("/{plant_id}", status_code=204)
@@ -111,16 +115,19 @@ def get_plant_metrics(plant_id: str = Path(..., max_length=255, pattern=r"^[A-Za
     metric_ids = {a.metric_id for a in associations}
     metrics = db.query(MetricConfig).filter(MetricConfig.id.in_(metric_ids)).all() if metric_ids else []
 
-    return [
-        MetricConfigResponse(
-            id=m.id,
-            label=m.label,
-            unit=m.unit,
-            condition_codes=json.loads(m.condition_codes),
-            sensor_type=m.sensor_type,
-        )
-        for m in metrics
-    ]
+    result = []
+    for m in metrics:
+        try:
+            result.append(MetricConfigResponse(
+                id=m.id,
+                label=m.label,
+                unit=m.unit,
+                condition_codes=json.loads(m.condition_codes),
+                sensor_type=m.sensor_type,
+            ))
+        except (json.JSONDecodeError, TypeError, ValueError):
+            logger.warning("Skipping corrupt metric record %r for plant %r", m.id, plant_id)
+    return result
 
 
 # B11: POST /api/plants/{plant_id}/metrics
@@ -144,13 +151,17 @@ def associate_plant_metric(plant_id: str = Path(..., max_length=255, pattern=r"^
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="Metric already associated with plant")
-    return MetricConfigResponse(
-        id=metric.id,
-        label=metric.label,
-        unit=metric.unit,
-        condition_codes=json.loads(metric.condition_codes),
-        sensor_type=metric.sensor_type,
-    )
+    try:
+        return MetricConfigResponse(
+            id=metric.id,
+            label=metric.label,
+            unit=metric.unit,
+            condition_codes=json.loads(metric.condition_codes),
+            sensor_type=metric.sensor_type,
+        )
+    except (json.JSONDecodeError, TypeError, ValueError):
+        logger.error("Corrupt metric record %r", body.metric_id)
+        raise HTTPException(status_code=500, detail="Metric data is corrupt")
 
 
 # B11: GET /api/plants/{plant_id}/readings
