@@ -111,6 +111,7 @@ class MqttService {
   void disconnect() {
     if (_disconnected) return;
     _disconnected = true;
+    _client.autoReconnect = false;
     _client.disconnect();
     _readingsController.close();
     _hubEventsController.close();

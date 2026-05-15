@@ -56,8 +56,6 @@ class HubDiscoveryService {
               break;
             }
 
-            client.stop();
-
             final baseUrl = 'http://${ip.address.address}:${srv.port}';
             developer.log('Discovered Grovia hub at $baseUrl (MQTT port: $mqttPort)', name: 'HubDiscoveryService');
 

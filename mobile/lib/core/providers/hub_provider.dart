@@ -44,6 +44,7 @@ final hubEventListenerProvider = Provider<void>((ref) {
           ref.invalidate(plantListProvider);
         } else if (eventType == 'metric_removed') {
           ref.invalidate(plantMetricsProvider);
+          ref.invalidate(allMetricsProvider);
         }
       });
     });

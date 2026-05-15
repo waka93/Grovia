@@ -98,6 +98,12 @@ class _AddPlantFlowState extends ConsumerState<AddPlantFlow> {
         _createdPlantId = plant.id;
         _step = 2;
       });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to create plant')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isConfirming = false);
     }
@@ -169,7 +175,7 @@ class _AddPlantFlowState extends ConsumerState<AddPlantFlow> {
                     .toList(),
               ),
               loading: () => const CircularProgressIndicator(),
-              error: (e, _) => Text('Error: $e'),
+              error: (e, _) => const Text('Failed to load'),
             ),
           ),
         ],
@@ -185,6 +191,7 @@ class _AddPlantFlowState extends ConsumerState<AddPlantFlow> {
         children: [
           TextField(
             controller: _plantNameController,
+            maxLength: 128,
             decoration: const InputDecoration(labelText: 'Plant name'),
           ),
           const SizedBox(height: 16),
@@ -232,7 +239,7 @@ class _AddPlantFlowState extends ConsumerState<AddPlantFlow> {
                     .toList(),
               ),
               loading: () => const CircularProgressIndicator(),
-              error: (e, _) => Text('Error: $e'),
+              error: (e, _) => const Text('Failed to load'),
             ),
           ),
           TextButton(

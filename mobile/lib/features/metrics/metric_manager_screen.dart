@@ -16,6 +16,7 @@ class _MetricManagerScreenState extends ConsumerState<MetricManagerScreen> {
   final _idController = TextEditingController();
   final _unitController = TextEditingController();
   final _sensorTypeController = TextEditingController();
+  bool _isAdding = false;
 
   @override
   void dispose() {
@@ -59,15 +60,21 @@ class _MetricManagerScreenState extends ConsumerState<MetricManagerScreen> {
   }
 
   Future<void> _onAdd(BuildContext sheetContext) async {
-    final client = await ref.read(hubApiClientProvider.future);
-    await client.createMetric({
-      'label': _labelController.text,
-      'id': _idController.text,
-      'unit': _unitController.text,
-      'sensor_type': _sensorTypeController.text,
-    });
-    ref.invalidate(allMetricsProvider);
-    if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+    if (_isAdding) return;
+    setState(() => _isAdding = true);
+    try {
+      final client = await ref.read(hubApiClientProvider.future);
+      await client.createMetric({
+        'label': _labelController.text,
+        'id': _idController.text,
+        'unit': _unitController.text,
+        'sensor_type': _sensorTypeController.text,
+      });
+      ref.invalidate(allMetricsProvider);
+      if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+    } finally {
+      if (mounted) setState(() => _isAdding = false);
+    }
   }
 
   @override
@@ -101,7 +108,7 @@ class _MetricManagerScreenState extends ConsumerState<MetricManagerScreen> {
           },
         ),
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (e, _) => const Center(child: Text('Failed to load metrics')),
       ),
     );
   }
@@ -130,18 +137,22 @@ class _AddMetricSheet extends StatelessWidget {
         children: [
           TextField(
             controller: labelController,
+            maxLength: 128,
             decoration: const InputDecoration(labelText: 'Label'),
           ),
           TextField(
             controller: idController,
+            maxLength: 64,
             decoration: const InputDecoration(labelText: 'ID'),
           ),
           TextField(
             controller: unitController,
+            maxLength: 16,
             decoration: const InputDecoration(labelText: 'Unit'),
           ),
           TextField(
             controller: sensorTypeController,
+            maxLength: 64,
             decoration: const InputDecoration(labelText: 'Sensor Type'),
           ),
         ],

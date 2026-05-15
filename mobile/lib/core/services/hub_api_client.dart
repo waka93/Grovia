@@ -154,7 +154,7 @@ class HubApiClient {
   Future<void> pairNode(String nodeId, String plantId) async {
     await _dio.post<void>(
       '/api/nodes/$nodeId/pair',
-      data: {'plantId': plantId},
+      data: {'plant_id': plantId},
     );
   }
 

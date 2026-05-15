@@ -49,7 +49,7 @@ class _LifecycleAwareHomeState extends ConsumerState<_LifecycleAwareHome>
     switch (state) {
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
-        ref.read(mqttServiceProvider).whenData((service) => service.disconnect());
+        ref.read(mqttServiceProvider).valueOrNull?.disconnect();
         break;
       case AppLifecycleState.resumed:
         // Riverpod will re-create mqttServiceProvider on next watch — trigger refresh

@@ -7,6 +7,8 @@ import 'reading_provider.dart';
 /// M6: Health status for a plant — determined by the worst metric status.
 enum PlantHealthStatus { green, yellow, red, noData }
 
+const _kBorderlineBandFraction = 0.10;
+
 /// M6: Computes the worst-case health status for a plant by comparing each
 /// metric reading against the plant's desired thresholds.
 ///
@@ -45,8 +47,8 @@ final plantHealthProvider =
       return PlantHealthStatus.red;
     }
 
-    // Borderline: within 10% of the range from either boundary
-    final band = range * 0.10;
+    // Borderline: within _kBorderlineBandFraction of the range from either boundary
+    final band = range * _kBorderlineBandFraction;
     if (value < (min + band) || value > (max - band)) {
       worst = PlantHealthStatus.yellow;
     }

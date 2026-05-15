@@ -49,7 +49,7 @@ class PlantListScreen extends ConsumerWidget {
           },
         ),
         loading: () => const SizedBox.shrink(),
-        error: (e, _) => Text('Error: $e'),
+        error: (e, _) => const Text('Failed to load plants'),
       ),
     );
   }

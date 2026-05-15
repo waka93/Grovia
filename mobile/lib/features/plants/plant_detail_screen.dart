@@ -44,16 +44,16 @@ class _PlantDetailScreenState extends ConsumerState<PlantDetailScreen> {
                 plant: plantAsync.valueOrNull,
               ),
               loading: () => const SizedBox.shrink(),
-              error: (e, _) => Text('Error: $e'),
+              error: (e, _) => const Text('Failed to load readings'),
             ),
             loading: () => const SizedBox.shrink(),
-            error: (e, _) => Text('Error: $e'),
+            error: (e, _) => const Text('Failed to load metrics'),
           ),
           const SizedBox(height: 16),
           suggestionsAsync.when(
             data: (suggestions) => _SuggestionsSection(suggestions: suggestions),
             loading: () => const SizedBox.shrink(),
-            error: (e, _) => Text('Error: $e'),
+            error: (e, _) => const Text('Failed to load suggestions'),
           ),
           // m7: Show irrigation toggle button only when plant has a paired node
           plantAsync.maybeWhen(

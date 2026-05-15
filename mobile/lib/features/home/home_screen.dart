@@ -49,7 +49,7 @@ class HomeScreen extends ConsumerWidget {
       body: plantsAsync.when(
         data: (plants) => _buildGrid(context, plants),
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (e, _) => const Center(child: Text('Failed to load plants')),
       ),
     );
   }
