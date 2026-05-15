@@ -58,6 +58,8 @@ class _LifecycleAwareHomeState extends ConsumerState<_LifecycleAwareHome>
         ref.invalidate(mqttServiceProvider);
         ref.invalidate(plantListProvider);
         ref.invalidate(allMetricsProvider);
+        ref.invalidate(plantMetricsProvider);
+        ref.invalidate(singlePlantProvider);
         break;
       default:
         break;

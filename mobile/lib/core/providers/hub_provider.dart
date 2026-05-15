@@ -8,7 +8,7 @@ import 'metric_provider.dart';
 import 'plant_provider.dart';
 import 'reading_provider.dart';
 
-const _kManualHubUrlKey = 'grovia_manual_hub_url';
+const kManualHubUrlKey = 'grovia_manual_hub_url';
 
 /// B13: FutureProvider that discovers the hub once per app session.
 ///
@@ -16,7 +16,7 @@ const _kManualHubUrlKey = 'grovia_manual_hub_url';
 /// SharedPreferences). Falls back to mDNS discovery with a 10-second timeout.
 final hubInfoProvider = FutureProvider<HubInfo>((ref) async {
   final prefs = await SharedPreferences.getInstance();
-  final manualUrl = prefs.getString(_kManualHubUrlKey);
+  final manualUrl = prefs.getString(kManualHubUrlKey);
   if (manualUrl != null && manualUrl.isNotEmpty) {
     return HubInfo(baseUrl: manualUrl, mqttPort: 1883);
   }

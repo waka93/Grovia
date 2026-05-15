@@ -5,8 +5,6 @@ import '../../core/models/app_settings.dart';
 import '../../core/providers/hub_provider.dart';
 import '../../core/providers/settings_provider.dart';
 
-const _kManualHubUrlKey = 'grovia_manual_hub_url';
-
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -34,7 +32,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _loadManualHubUrl() async {
     final prefs = await SharedPreferences.getInstance();
-    final url = prefs.getString(_kManualHubUrlKey) ?? '';
+    final url = prefs.getString(kManualHubUrlKey) ?? '';
     if (mounted) _hubUrlController.text = url;
   }
 
@@ -207,9 +205,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final prefs = await SharedPreferences.getInstance();
       final url = _hubUrlController.text.trim();
       if (url.isEmpty) {
-        await prefs.remove(_kManualHubUrlKey);
+        await prefs.remove(kManualHubUrlKey);
       } else {
-        await prefs.setString(_kManualHubUrlKey, url);
+        await prefs.setString(kManualHubUrlKey, url);
       }
       // Force hubInfoProvider to re-evaluate with the new URL
       ref.invalidate(hubInfoProvider);
