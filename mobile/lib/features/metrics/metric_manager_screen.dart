@@ -61,6 +61,7 @@ class _MetricManagerScreenState extends ConsumerState<MetricManagerScreen> {
 
   Future<void> _onAdd(BuildContext sheetContext) async {
     if (_isAdding) return;
+    if (_idController.text.trim().isEmpty) return;
     setState(() => _isAdding = true);
     try {
       final client = await ref.read(hubApiClientProvider.future);

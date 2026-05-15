@@ -32,7 +32,6 @@ class _AddPlantFlowState extends ConsumerState<AddPlantFlow> {
 
   // Step 3
   String? _createdPlantId;
-  SensorNode? _selectedNode;
   bool _isConfirming = false;
   bool _isPairing = false;
 
@@ -170,8 +169,6 @@ class _AddPlantFlowState extends ConsumerState<AddPlantFlow> {
             controller: _searchController,
             decoration: const InputDecoration(labelText: 'Search species'),
             onChanged: (value) {
-              // Pre-warm the provider before marking the widget dirty so the
-              // results are available in the same pump cycle.
               if (value.isNotEmpty) {
                 ref.read(speciesSearchProvider(value).future).ignore();
               }
@@ -246,8 +243,6 @@ class _AddPlantFlowState extends ConsumerState<AddPlantFlow> {
                 children: nodes
                     .map((node) => ListTile(
                           title: Text(node.name),
-                          onTap: () => setState(() => _selectedNode = node),
-                          selected: _selectedNode?.id == node.id,
                           trailing: TextButton(
                             onPressed: () => _onPair(node),
                             child: const Text('Pair'),

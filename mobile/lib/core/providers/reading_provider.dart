@@ -21,8 +21,9 @@ final mqttServiceProvider = FutureProvider<MqttService>((ref) async {
   }
   final uri = Uri.parse(info.baseUrl);
   final service = MqttService(brokerHost: uri.host, brokerPort: info.mqttPort, clientId: clientId);
-  await service.connect();
+  // Register dispose before connect() so a mid-flight invalidation still cleans up.
   ref.onDispose(service.disconnect);
+  await service.connect();
   return service;
 });
 

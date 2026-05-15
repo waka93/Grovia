@@ -19,7 +19,8 @@ class MqttService {
 
   MqttService({required this.brokerHost, required this.brokerPort, required this.clientId});
 
-  late final MqttServerClient _client;
+  // Nullable so disconnect() is safe when called before connect() assigns _client.
+  MqttServerClient? _client;
   final StreamController<SensorReading> _readingsController =
       StreamController<SensorReading>.broadcast();
 
@@ -36,31 +37,32 @@ class MqttService {
   Stream<Map<String, dynamic>> get hubEvents => _hubEventsController.stream;
 
   Future<void> connect() async {
-    _client = MqttServerClient.withPort(brokerHost, clientId, brokerPort);
-    _client.logging(on: false);
-    _client.keepAlivePeriod = 30;
-    _client.autoReconnect = true;
-    _client.onDisconnected = _onDisconnected;
+    final c = MqttServerClient.withPort(brokerHost, clientId, brokerPort);
+    _client = c;
+    c.logging(on: false);
+    c.keepAlivePeriod = 30;
+    c.autoReconnect = true;
+    c.onDisconnected = _onDisconnected;
 
     // ADR-010: cleanStart=false (default) so broker queues tombstone events
     // published while offline and delivers them on reconnect.
     final connMessage = MqttConnectMessage()
         .withClientIdentifier(clientId);
     connMessage.variableHeader!.connectFlags.cleanStart = false;
-    _client.connectionMessage = connMessage;
+    c.connectionMessage = connMessage;
 
     try {
-      await _client.connect();
+      await c.connect();
     } catch (e) {
-      _client.disconnect();
+      c.disconnect();
       return;
     }
 
-    if (_client.connectionStatus!.state == MqttConnectionState.connected) {
-      _client.subscribe('grovia/nodes/+/metrics/+', MqttQos.atLeastOnce);
+    if (c.connectionStatus!.state == MqttConnectionState.connected) {
+      c.subscribe('grovia/nodes/+/metrics/+', MqttQos.atLeastOnce);
       // B4: subscribe to hub tombstone events
-      _client.subscribe('grovia/hub/events/+', MqttQos.atLeastOnce);
-      _client.updates?.listen(_onMessage);
+      c.subscribe('grovia/hub/events/+', MqttQos.atLeastOnce);
+      c.updates?.listen(_onMessage);
     }
   }
 
@@ -111,8 +113,8 @@ class MqttService {
   void disconnect() {
     if (_disconnected) return;
     _disconnected = true;
-    _client.autoReconnect = false;
-    _client.disconnect();
+    _client?.autoReconnect = false;
+    _client?.disconnect();
     _readingsController.close();
     _hubEventsController.close();
   }
