@@ -26,16 +26,10 @@ final hubInfoProvider = FutureProvider<HubInfo>((ref) async {
       .timeout(const Duration(seconds: 10));
 });
 
-/// B13: Convenience provider for the REST base URL (derived from hubInfoProvider).
-final hubBaseUrlProvider = FutureProvider<String>((ref) async {
-  final info = await ref.watch(hubInfoProvider.future);
-  return info.baseUrl;
-});
-
-/// B13: Derives a [HubApiClient] from the discovered base URL.
+/// B13: Derives a [HubApiClient] from the discovered hub base URL.
 final hubApiClientProvider = FutureProvider<HubApiClient>((ref) async {
-  final baseUrl = await ref.watch(hubBaseUrlProvider.future);
-  return HubApiClient(baseUrl: baseUrl);
+  final info = await ref.watch(hubInfoProvider.future);
+  return HubApiClient(baseUrl: info.baseUrl);
 });
 
 /// B4: Provider that listens for hub tombstone events from the MQTT service

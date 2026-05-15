@@ -7,6 +7,7 @@ import '../../core/models/sensor_node.dart';
 import '../../core/models/species_result.dart';
 import '../../core/providers/hub_provider.dart';
 import '../../core/providers/node_provider.dart';
+import '../../core/providers/plant_provider.dart';
 import '../../core/providers/species_provider.dart';
 
 class AddPlantFlow extends ConsumerStatefulWidget {
@@ -104,6 +105,7 @@ class _AddPlantFlowState extends ConsumerState<AddPlantFlow> {
         'thresholds': thresholds,
       });
       if (!mounted) return;
+      ref.invalidate(plantListProvider);
       setState(() {
         _createdPlantId = plant.id;
         _step = 2;
@@ -223,7 +225,7 @@ class _AddPlantFlowState extends ConsumerState<AddPlantFlow> {
             ),
           ),
           ElevatedButton(
-            onPressed: _onConfirm,
+            onPressed: _isConfirming ? null : _onConfirm,
             child: const Text('Confirm'),
           ),
         ],
@@ -244,7 +246,7 @@ class _AddPlantFlowState extends ConsumerState<AddPlantFlow> {
                     .map((node) => ListTile(
                           title: Text(node.name),
                           trailing: TextButton(
-                            onPressed: () => _onPair(node),
+                            onPressed: _isPairing ? null : () => _onPair(node),
                             child: const Text('Pair'),
                           ),
                         ))
