@@ -33,6 +33,8 @@ class _AddPlantFlowState extends ConsumerState<AddPlantFlow> {
   // Step 3
   String? _createdPlantId;
   SensorNode? _selectedNode;
+  bool _isConfirming = false;
+  bool _isPairing = false;
 
   @override
   void dispose() {
@@ -45,9 +47,10 @@ class _AddPlantFlowState extends ConsumerState<AddPlantFlow> {
     super.dispose();
   }
 
-  void _onSpeciesSelected(SpeciesResult species) async {
+  Future<void> _onSpeciesSelected(SpeciesResult species) async {
     final conditions =
         await ref.read(speciesConditionsProvider(species.id).future);
+    if (!mounted) return;
     setState(() {
       _selectedSpecies = species;
       _conditions = conditions;
@@ -66,34 +69,52 @@ class _AddPlantFlowState extends ConsumerState<AddPlantFlow> {
   }
 
   Future<void> _onConfirm() async {
-    final client = await ref.read(hubApiClientProvider.future);
-    final thresholds = <String, Map<String, dynamic>>{};
-    for (final entry in _thresholdEntries.entries) {
-      thresholds[entry.key] = {
-        'desired_min': double.tryParse(entry.value.minController.text) ?? 0.0,
-        'desired_max': double.tryParse(entry.value.maxController.text) ?? 0.0,
-        'source': entry.value.source,
-      };
+    if (_isConfirming) return;
+    setState(() => _isConfirming = true);
+    try {
+      final client = await ref.read(hubApiClientProvider.future);
+      final thresholds = <String, Map<String, dynamic>>{};
+      for (final entry in _thresholdEntries.entries) {
+        thresholds[entry.key] = {
+          'desired_min': double.tryParse(entry.value.minController.text) ?? 0.0,
+          'desired_max': double.tryParse(entry.value.maxController.text) ?? 0.0,
+          'source': entry.value.source,
+        };
+      }
+      final rawTypeName = _selectedSpecies?.commonName ?? _selectedSpecies?.name ?? '';
+      final typeId = rawTypeName
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+          .replaceAll(RegExp(r'^_+|_+$'), '');
+      final plant = await client.createPlant({
+        'name': _plantNameController.text,
+        'species_id': _selectedSpecies?.id ?? '',
+        'species_name': _selectedSpecies?.name ?? '',
+        'type_id': typeId.isNotEmpty ? typeId : (_selectedSpecies?.id ?? ''),
+        'thresholds': thresholds,
+      });
+      if (!mounted) return;
+      setState(() {
+        _createdPlantId = plant.id;
+        _step = 2;
+      });
+    } finally {
+      if (mounted) setState(() => _isConfirming = false);
     }
-    final plant = await client.createPlant({
-      'name': _plantNameController.text,
-      'species_id': _selectedSpecies?.id ?? '',
-      'species_name': _selectedSpecies?.name ?? '',
-      'type_id': _selectedSpecies?.id ?? '',
-      'thresholds': thresholds,
-    });
-    setState(() {
-      _createdPlantId = plant.id;
-      _step = 2;
-    });
   }
 
   Future<void> _onPair(SensorNode node) async {
-    final client = await ref.read(hubApiClientProvider.future);
-    if (_createdPlantId != null) {
-      await client.pairNode(node.id, _createdPlantId!);
+    if (_isPairing) return;
+    setState(() => _isPairing = true);
+    try {
+      final client = await ref.read(hubApiClientProvider.future);
+      if (_createdPlantId != null) {
+        await client.pairNode(node.id, _createdPlantId!);
+      }
+      if (mounted) Navigator.of(context).maybePop();
+    } finally {
+      if (mounted) setState(() => _isPairing = false);
     }
-    if (mounted) Navigator.of(context).maybePop();
   }
 
   void _onSkip() {

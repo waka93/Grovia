@@ -33,12 +33,18 @@ final plantReadingsProvider =
   final current = Map<String, SensorReading>.from(snapshot);
   yield current;
 
+  if (nodeId == null) return;
+
   // Overlay MQTT live updates for this plant's node
   final mqttService = await ref.watch(mqttServiceProvider.future);
-  await for (final reading in mqttService.readings) {
-    if (reading.nodeId == nodeId) {
-      current[reading.metricId] = reading;
-      yield Map<String, SensorReading>.from(current);
+  try {
+    await for (final reading in mqttService.readings) {
+      if (reading.nodeId == nodeId) {
+        current[reading.metricId] = reading;
+        yield Map<String, SensorReading>.from(current);
+      }
     }
+  } catch (_) {
+    // MQTT stream closed; the provider will be re-created on reconnect
   }
 });

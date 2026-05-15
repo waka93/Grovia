@@ -16,6 +16,9 @@ class AppSettings {
             ? SuggestionMode.gpt
             : SuggestionMode.static,
         irrigationCapSeconds: json['irrigation_cap_seconds'] as int,
-        gptApiKeyConfigured: json['gpt_api_key'] != null && json['gpt_api_key'] != '',
+        gptApiKeyConfigured: () {
+          final key = json['gpt_api_key'];
+          return key is String && key.isNotEmpty;
+        }(),
       );
 }

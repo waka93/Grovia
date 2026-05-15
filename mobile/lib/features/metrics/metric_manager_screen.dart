@@ -27,9 +27,17 @@ class _MetricManagerScreenState extends ConsumerState<MetricManagerScreen> {
   }
 
   Future<void> _onDelete(String metricId) async {
-    final client = await ref.read(hubApiClientProvider.future);
-    await client.deleteMetric(metricId);
-    ref.invalidate(allMetricsProvider);
+    try {
+      final client = await ref.read(hubApiClientProvider.future);
+      await client.deleteMetric(metricId);
+      ref.invalidate(allMetricsProvider);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to delete metric')),
+        );
+      }
+    }
   }
 
   void _openAddSheet() {
@@ -59,7 +67,7 @@ class _MetricManagerScreenState extends ConsumerState<MetricManagerScreen> {
       'sensor_type': _sensorTypeController.text,
     });
     ref.invalidate(allMetricsProvider);
-    if (mounted) Navigator.of(sheetContext).pop();
+    if (sheetContext.mounted) Navigator.of(sheetContext).pop();
   }
 
   @override

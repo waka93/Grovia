@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/plant.dart';
 import '../../core/providers/hub_provider.dart';
 import '../../core/providers/plant_provider.dart';
+import '../metrics/metric_manager_screen.dart';
+import '../plants/add_plant_flow.dart';
 import '../plants/plant_list_screen.dart';
+import '../settings/settings_screen.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -14,7 +17,35 @@ class HomeScreen extends ConsumerWidget {
     ref.watch(hubEventListenerProvider);
     final plantsAsync = ref.watch(plantListProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Grovia')),
+      appBar: AppBar(
+        title: const Text('Grovia'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.tune),
+            tooltip: 'Manage Metrics',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const MetricManagerScreen()),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.settings),
+            tooltip: 'Settings',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const SettingsScreen()),
+            ),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        tooltip: 'Add Plant',
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const AddPlantFlow()),
+        ),
+        child: const Icon(Icons.add),
+      ),
       body: plantsAsync.when(
         data: (plants) => _buildGrid(context, plants),
         loading: () => const Center(child: CircularProgressIndicator()),

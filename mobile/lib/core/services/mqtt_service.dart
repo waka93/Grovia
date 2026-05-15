@@ -26,6 +26,8 @@ class MqttService {
   final StreamController<Map<String, dynamic>> _hubEventsController =
       StreamController<Map<String, dynamic>>.broadcast();
 
+  bool _disconnected = false;
+
   /// Stream of live sensor readings arriving via MQTT.
   Stream<SensorReading> get readings => _readingsController.stream;
 
@@ -107,6 +109,8 @@ class MqttService {
   }
 
   void disconnect() {
+    if (_disconnected) return;
+    _disconnected = true;
     _client.disconnect();
     _readingsController.close();
     _hubEventsController.close();

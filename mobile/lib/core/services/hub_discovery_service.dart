@@ -48,7 +48,10 @@ class HubDiscoveryService {
               discoveredUuid = txtValues['hub_uuid'];
               final portStr = txtValues['mqtt_port'];
               if (portStr != null) {
-                mqttPort = int.tryParse(portStr) ?? 1883;
+                final parsed = int.tryParse(portStr);
+                if (parsed != null && parsed >= 1 && parsed <= 65535) {
+                  mqttPort = parsed;
+                }
               }
               break;
             }

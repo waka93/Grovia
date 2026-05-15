@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/hub_api_client.dart';
 import '../services/hub_discovery_service.dart';
@@ -31,9 +33,12 @@ final hubApiClientProvider = FutureProvider<HubApiClient>((ref) async {
 ///
 /// Must be `ref.watch`-ed by at least one widget to activate (HomeScreen does this).
 final hubEventListenerProvider = Provider<void>((ref) {
+  StreamSubscription<Map<String, dynamic>>? subscription;
   ref.listen(mqttServiceProvider, (previous, next) {
+    subscription?.cancel();
+    subscription = null;
     next.whenData((mqttService) {
-      mqttService.hubEvents.listen((event) {
+      subscription = mqttService.hubEvents.listen((event) {
         final eventType = event['event_type'] as String? ?? '';
         if (eventType == 'plant_removed') {
           ref.invalidate(plantListProvider);
@@ -43,4 +48,5 @@ final hubEventListenerProvider = Provider<void>((ref) {
       });
     });
   });
+  ref.onDispose(() => subscription?.cancel());
 });
