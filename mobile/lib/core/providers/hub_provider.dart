@@ -1,15 +1,28 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../services/hub_api_client.dart';
 import '../services/hub_discovery_service.dart';
 import 'metric_provider.dart';
 import 'plant_provider.dart';
 import 'reading_provider.dart';
 
-/// B13: FutureProvider that discovers the hub once per app session via mDNS.
+const _kManualHubUrlKey = 'grovia_manual_hub_url';
+
+/// B13: FutureProvider that discovers the hub once per app session.
+///
+/// ADR-008: checks for a manually configured hub URL first (stored in
+/// SharedPreferences). Falls back to mDNS discovery with a 10-second timeout.
 final hubInfoProvider = FutureProvider<HubInfo>((ref) async {
-  return HubDiscoveryService().discoverHub();
+  final prefs = await SharedPreferences.getInstance();
+  final manualUrl = prefs.getString(_kManualHubUrlKey);
+  if (manualUrl != null && manualUrl.isNotEmpty) {
+    return HubInfo(baseUrl: manualUrl, mqttPort: 1883);
+  }
+  return HubDiscoveryService()
+      .discoverHub()
+      .timeout(const Duration(seconds: 10));
 });
 
 /// B13: Convenience provider for the REST base URL (derived from hubInfoProvider).

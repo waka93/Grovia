@@ -69,9 +69,16 @@ class _MetricManagerScreenState extends ConsumerState<MetricManagerScreen> {
         'id': _idController.text,
         'unit': _unitController.text,
         'sensor_type': _sensorTypeController.text,
+        'condition_codes': const <String, String>{},
       });
       ref.invalidate(allMetricsProvider);
       if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to add metric')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isAdding = false);
     }

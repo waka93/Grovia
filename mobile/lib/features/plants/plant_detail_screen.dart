@@ -87,7 +87,7 @@ class _PlantDetailScreenState extends ConsumerState<PlantDetailScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to start watering: $e')),
+          const SnackBar(content: Text('Failed to start watering')),
         );
       }
       if (mounted) setState(() => _irrigating = false);
@@ -107,7 +107,7 @@ class _PlantDetailScreenState extends ConsumerState<PlantDetailScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to stop watering: $e')),
+          const SnackBar(content: Text('Failed to stop watering')),
         );
       }
     } finally {
@@ -152,20 +152,20 @@ class _MetricRow extends StatelessWidget {
     if (currentValue == null) {
       statusChip = const Chip(label: Text('No Data'));
     } else if (threshold == null) {
-      statusChip = Chip(label: Text('${currentValue}${metric.unit}'));
+      statusChip = Chip(label: Text('${currentValue.toStringAsFixed(1)}${metric.unit}'));
     } else if (currentValue < threshold.desiredMin) {
       statusChip = Chip(
-        label: Text('Low ${currentValue}${metric.unit}'),
+        label: Text('Low ${currentValue.toStringAsFixed(1)}${metric.unit}'),
         backgroundColor: Colors.orange.shade100,
       );
     } else if (currentValue > threshold.desiredMax) {
       statusChip = Chip(
-        label: Text('High ${currentValue}${metric.unit}'),
+        label: Text('High ${currentValue.toStringAsFixed(1)}${metric.unit}'),
         backgroundColor: Colors.red.shade100,
       );
     } else {
       statusChip = Chip(
-        label: Text('OK ${currentValue}${metric.unit}'),
+        label: Text('OK ${currentValue.toStringAsFixed(1)}${metric.unit}'),
         backgroundColor: Colors.green.shade100,
       );
     }

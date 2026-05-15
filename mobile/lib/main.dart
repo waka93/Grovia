@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'core/providers/metric_provider.dart';
+import 'core/providers/plant_provider.dart';
 import 'core/providers/reading_provider.dart';
 import 'features/home/home_screen.dart';
 
@@ -52,8 +54,10 @@ class _LifecycleAwareHomeState extends ConsumerState<_LifecycleAwareHome>
         ref.read(mqttServiceProvider).valueOrNull?.disconnect();
         break;
       case AppLifecycleState.resumed:
-        // Riverpod will re-create mqttServiceProvider on next watch — trigger refresh
+        // ADR-010: full REST refresh to reconcile any events missed while offline
         ref.invalidate(mqttServiceProvider);
+        ref.invalidate(plantListProvider);
+        ref.invalidate(allMetricsProvider);
         break;
       default:
         break;

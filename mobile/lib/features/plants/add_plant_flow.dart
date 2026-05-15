@@ -70,14 +70,25 @@ class _AddPlantFlowState extends ConsumerState<AddPlantFlow> {
 
   Future<void> _onConfirm() async {
     if (_isConfirming) return;
+    if (_plantNameController.text.trim().isEmpty) return;
     setState(() => _isConfirming = true);
     try {
       final client = await ref.read(hubApiClientProvider.future);
       final thresholds = <String, Map<String, dynamic>>{};
       for (final entry in _thresholdEntries.entries) {
+        final min = double.tryParse(entry.value.minController.text);
+        final max = double.tryParse(entry.value.maxController.text);
+        if (min == null || max == null || min < 0 || max <= min) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Invalid threshold values')),
+            );
+          }
+          return;
+        }
         thresholds[entry.key] = {
-          'desired_min': double.tryParse(entry.value.minController.text) ?? 0.0,
-          'desired_max': double.tryParse(entry.value.maxController.text) ?? 0.0,
+          'desired_min': min,
+          'desired_max': max,
           'source': entry.value.source,
         };
       }
@@ -118,6 +129,12 @@ class _AddPlantFlowState extends ConsumerState<AddPlantFlow> {
         await client.pairNode(node.id, _createdPlantId!);
       }
       if (mounted) Navigator.of(context).maybePop();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to pair sensor')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isPairing = false);
     }

@@ -44,9 +44,11 @@ class MqttService {
     _client.autoReconnect = true;
     _client.onDisconnected = _onDisconnected;
 
-    // B3: removed .startClean() — default is false (persistent session)
+    // ADR-010: cleanStart=false (default) so broker queues tombstone events
+    // published while offline and delivers them on reconnect.
     final connMessage = MqttConnectMessage()
         .withClientIdentifier(clientId);
+    connMessage.variableHeader!.connectFlags.cleanStart = false;
     _client.connectionMessage = connMessage;
 
     try {
