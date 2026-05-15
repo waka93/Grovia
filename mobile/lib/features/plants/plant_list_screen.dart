@@ -20,14 +20,15 @@ final _plantListWithHealthProvider =
 
 class PlantListScreen extends ConsumerWidget {
   final String typeId;
+  final String? typeName;
 
-  const PlantListScreen({super.key, required this.typeId});
+  const PlantListScreen({super.key, required this.typeId, this.typeName});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final combinedAsync = ref.watch(_plantListWithHealthProvider(typeId));
     return Scaffold(
-      appBar: AppBar(title: Text(typeId)),
+      appBar: AppBar(title: Text(typeName ?? typeId)),
       body: combinedAsync.when(
         data: (entries) => ListView.builder(
           itemCount: entries.length,

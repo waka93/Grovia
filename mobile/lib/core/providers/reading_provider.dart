@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/sensor_reading.dart';
 import '../services/mqtt_service.dart';
 import 'hub_provider.dart';
@@ -8,10 +9,18 @@ import 'plant_provider.dart';
 
 /// B13: MqttService singleton provider — one shared MQTT connection per app session.
 /// Uses the MQTT port from hub discovery (TXT record, default 1883).
+/// ADR-010: client ID is generated once and persisted so cleanStart=false delivers
+/// queued tombstone events on reconnect with the same session.
 final mqttServiceProvider = FutureProvider<MqttService>((ref) async {
   final info = await ref.watch(hubInfoProvider.future);
+  final prefs = await SharedPreferences.getInstance();
+  var clientId = prefs.getString(kMqttClientIdKey);
+  if (clientId == null) {
+    clientId = 'grovia-flutter-${DateTime.now().millisecondsSinceEpoch}';
+    await prefs.setString(kMqttClientIdKey, clientId);
+  }
   final uri = Uri.parse(info.baseUrl);
-  final service = MqttService(brokerHost: uri.host, brokerPort: info.mqttPort);
+  final service = MqttService(brokerHost: uri.host, brokerPort: info.mqttPort, clientId: clientId);
   await service.connect();
   ref.onDispose(service.disconnect);
   return service;

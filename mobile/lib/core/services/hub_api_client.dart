@@ -8,6 +8,8 @@ import '../models/sensor_reading.dart';
 import '../models/species_result.dart';
 import '../models/suggestion.dart';
 
+const _kDefaultActuatorId = 'relay_1';
+
 /// REST client for all Grovia hub endpoints.
 ///
 /// B13: All network calls use Dio. The hub base URL comes from [HubDiscoveryService].
@@ -93,7 +95,7 @@ class HubApiClient {
   }
 
   /// POST /api/irrigation/{nodeId}/trigger
-  Future<void> triggerIrrigation(String nodeId, {String actuatorId = 'relay_1'}) async {
+  Future<void> triggerIrrigation(String nodeId, {String actuatorId = _kDefaultActuatorId}) async {
     await _dio.post<void>(
       '/api/irrigation/$nodeId/trigger',
       data: {'actuator_id': actuatorId},
@@ -103,7 +105,7 @@ class HubApiClient {
   /// POST /api/irrigation/{nodeId}/stop
   ///
   /// m7: Stop active irrigation for the given node and actuator.
-  Future<void> stopIrrigation(String nodeId, {String actuatorId = 'relay_1'}) async {
+  Future<void> stopIrrigation(String nodeId, {String actuatorId = _kDefaultActuatorId}) async {
     await _dio.post<void>(
       '/api/irrigation/$nodeId/stop',
       data: {'actuator_id': actuatorId},

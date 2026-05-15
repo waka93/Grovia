@@ -78,7 +78,7 @@ class _AddPlantFlowState extends ConsumerState<AddPlantFlow> {
       for (final entry in _thresholdEntries.entries) {
         final min = double.tryParse(entry.value.minController.text);
         final max = double.tryParse(entry.value.maxController.text);
-        if (min == null || max == null || min < 0 || max <= min) {
+        if (min == null || max == null || max <= min) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('Invalid threshold values')),

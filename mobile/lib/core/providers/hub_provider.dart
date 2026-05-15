@@ -9,6 +9,7 @@ import 'plant_provider.dart';
 import 'reading_provider.dart';
 
 const kManualHubUrlKey = 'grovia_manual_hub_url';
+const kMqttClientIdKey = 'grovia_mqtt_client_id';
 
 /// B13: FutureProvider that discovers the hub once per app session.
 ///

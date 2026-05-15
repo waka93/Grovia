@@ -91,7 +91,7 @@ class _TypeCard extends StatelessWidget {
       child: InkWell(
         onTap: () => Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => PlantListScreen(typeId: typeId)),
+          MaterialPageRoute(builder: (_) => PlantListScreen(typeId: typeId, typeName: typeName)),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,

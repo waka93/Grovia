@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/providers/metric_provider.dart';
 import 'core/providers/plant_provider.dart';
 import 'core/providers/reading_provider.dart';
+import 'core/providers/suggestion_provider.dart';
 import 'features/home/home_screen.dart';
 
 void main() {
@@ -60,6 +61,8 @@ class _LifecycleAwareHomeState extends ConsumerState<_LifecycleAwareHome>
         ref.invalidate(allMetricsProvider);
         ref.invalidate(plantMetricsProvider);
         ref.invalidate(singlePlantProvider);
+        ref.invalidate(plantReadingsProvider);
+        ref.invalidate(suggestionProvider);
         break;
       default:
         break;

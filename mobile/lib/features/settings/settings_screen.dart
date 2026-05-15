@@ -207,6 +207,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (url.isEmpty) {
         await prefs.remove(kManualHubUrlKey);
       } else {
+        final parsed = Uri.tryParse(url);
+        if (parsed == null || !['http', 'https'].contains(parsed.scheme)) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Invalid URL: must start with http:// or https://')),
+            );
+          }
+          return;
+        }
         await prefs.setString(kManualHubUrlKey, url);
       }
       // Force hubInfoProvider to re-evaluate with the new URL

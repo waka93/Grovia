@@ -15,8 +15,9 @@ import '../models/sensor_reading.dart';
 class MqttService {
   final String brokerHost;
   final int brokerPort;
+  final String clientId;
 
-  MqttService({required this.brokerHost, required this.brokerPort});
+  MqttService({required this.brokerHost, required this.brokerPort, required this.clientId});
 
   late final MqttServerClient _client;
   final StreamController<SensorReading> _readingsController =
@@ -35,9 +36,6 @@ class MqttService {
   Stream<Map<String, dynamic>> get hubEvents => _hubEventsController.stream;
 
   Future<void> connect() async {
-    // M4: compute client ID once and reuse in both constructor and connect message
-    final clientId = 'grovia-flutter-${DateTime.now().millisecondsSinceEpoch}';
-
     _client = MqttServerClient.withPort(brokerHost, clientId, brokerPort);
     _client.logging(on: false);
     _client.keepAlivePeriod = 30;
