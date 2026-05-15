@@ -7,6 +7,16 @@
 .buildlog/
 .history
 
+# Python build artifacts
+*.egg-info/
+__pycache__/
+.venv/
+
+# Hub runtime data
+hub/*.db
+hub/*.db-shm
+hub/*.db-wal
+
 
 
 # Flutter repo-specific
