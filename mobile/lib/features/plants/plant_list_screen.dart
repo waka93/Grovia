@@ -5,6 +5,19 @@ import '../../core/providers/health_provider.dart';
 import '../../core/providers/plant_provider.dart';
 import 'plant_detail_screen.dart';
 
+/// Resolves both the filtered plant list and each plant's health status in a
+/// single async step so the list screen only needs one pump to render colors.
+final _plantListWithHealthProvider =
+    FutureProvider.family<List<(Plant, PlantHealthStatus)>, String>(
+        (ref, typeId) async {
+  final plants = await ref.watch(plantListProvider.future);
+  final filtered = plants.where((p) => p.typeId == typeId).toList();
+  final healthFutures =
+      filtered.map((p) => ref.watch(plantHealthProvider(p.id).future)).toList();
+  final statuses = await Future.wait(healthFutures);
+  return List.generate(filtered.length, (i) => (filtered[i], statuses[i]));
+});
+
 class PlantListScreen extends ConsumerWidget {
   final String typeId;
 
@@ -12,53 +25,31 @@ class PlantListScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final plantsAsync = ref.watch(plantListProvider);
+    final combinedAsync = ref.watch(_plantListWithHealthProvider(typeId));
     return Scaffold(
       appBar: AppBar(title: Text(typeId)),
-      body: plantsAsync.when(
-        data: (plants) {
-          final filtered = plants.where((p) => p.typeId == typeId).toList();
-          return ListView.builder(
-            itemCount: filtered.length,
-            itemBuilder: (ctx, i) {
-              final plant = filtered[i];
-              return _PlantTile(plant: plant);
-            },
-          );
-        },
-        loading: () => const CircularProgressIndicator(),
-        error: (e, _) => Text('Error: $e'),
-      ),
-    );
-  }
-}
-
-/// M6: ListTile with a colored leading circle (health indicator).
-class _PlantTile extends ConsumerWidget {
-  final Plant plant;
-
-  const _PlantTile({required this.plant});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final healthAsync = ref.watch(plantHealthProvider(plant.id));
-    final color = healthAsync.when(
-      data: (status) => _healthColor(status),
-      loading: () => Colors.grey,
-      error: (_, __) => Colors.grey,
-    );
-
-    return ListTile(
-      leading: CircleAvatar(
-        radius: 10,
-        backgroundColor: color,
-      ),
-      title: Text(plant.name),
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => PlantDetailScreen(plantId: plant.id),
+      body: combinedAsync.when(
+        data: (entries) => ListView.builder(
+          itemCount: entries.length,
+          itemBuilder: (ctx, i) {
+            final (plant, health) = entries[i];
+            return ListTile(
+              leading: CircleAvatar(
+                radius: 10,
+                backgroundColor: _healthColor(health),
+              ),
+              title: Text(plant.name),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => PlantDetailScreen(plantId: plant.id),
+                ),
+              ),
+            );
+          },
         ),
+        loading: () => const SizedBox.shrink(),
+        error: (e, _) => Text('Error: $e'),
       ),
     );
   }

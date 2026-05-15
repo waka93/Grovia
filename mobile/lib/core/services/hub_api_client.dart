@@ -1,8 +1,11 @@
 import 'package:dio/dio.dart';
 import '../models/app_settings.dart';
 import '../models/metric_config.dart';
+import '../models/metric_threshold.dart';
 import '../models/plant.dart';
+import '../models/sensor_node.dart';
 import '../models/sensor_reading.dart';
+import '../models/species_result.dart';
 import '../models/suggestion.dart';
 
 /// REST client for all Grovia hub endpoints.
@@ -105,5 +108,73 @@ class HubApiClient {
       '/api/irrigation/$nodeId/stop',
       data: {'actuator_id': actuatorId},
     );
+  }
+
+  /// GET /api/species/search?q={q}
+  Future<List<SpeciesResult>> searchSpecies(String q) async {
+    final response = await _dio.get<List<dynamic>>(
+      '/api/species/search',
+      queryParameters: {'q': q},
+    );
+    return (response.data ?? [])
+        .map((json) => SpeciesResult.fromJson(json as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// GET /api/species/{speciesId}/conditions
+  Future<Map<String, MetricThreshold>> getSpeciesConditions(String speciesId) async {
+    final response =
+        await _dio.get<Map<String, dynamic>>('/api/species/$speciesId/conditions');
+    return (response.data ?? {}).map(
+      (k, v) => MapEntry(k, MetricThreshold.fromJson(v as Map<String, dynamic>)),
+    );
+  }
+
+  /// POST /api/plants
+  Future<Plant> createPlant(Map<String, dynamic> body) async {
+    final response =
+        await _dio.post<Map<String, dynamic>>('/api/plants', data: body);
+    return Plant.fromJson(response.data!);
+  }
+
+  /// DELETE /api/plants/{id}
+  Future<void> deletePlant(String id) async {
+    await _dio.delete<void>('/api/plants/$id');
+  }
+
+  /// GET /api/nodes
+  Future<List<SensorNode>> getNodes() async {
+    final response = await _dio.get<List<dynamic>>('/api/nodes');
+    return (response.data ?? [])
+        .map((json) => SensorNode.fromJson(json as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// POST /api/nodes/{nodeId}/pair
+  Future<void> pairNode(String nodeId, String plantId) async {
+    await _dio.post<void>(
+      '/api/nodes/$nodeId/pair',
+      data: {'plantId': plantId},
+    );
+  }
+
+  /// GET /api/metrics
+  Future<List<MetricConfig>> getMetrics() async {
+    final response = await _dio.get<List<dynamic>>('/api/metrics');
+    return (response.data ?? [])
+        .map((json) => MetricConfig.fromJson(json as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// POST /api/metrics
+  Future<MetricConfig> createMetric(Map<String, dynamic> body) async {
+    final response =
+        await _dio.post<Map<String, dynamic>>('/api/metrics', data: body);
+    return MetricConfig.fromJson(response.data!);
+  }
+
+  /// DELETE /api/metrics/{id}
+  Future<void> deleteMetric(String id) async {
+    await _dio.delete<void>('/api/metrics/$id');
   }
 }
